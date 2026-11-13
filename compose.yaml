@@ -1,0 +1,20 @@
+version: '3.8'
+
+# Podman Compose configuration for Wahlsystem
+# Run with: podman compose up -d
+# Access at: http://localhost:8080
+
+services:
+  app:
+    build: .
+    ports:
+      - "8080:80"
+    volumes:
+      # Persist vote files (stored in /tmp by default)
+      - ./vote_data:/tmp
+    environment:
+      - APP_ENV=development
+    restart: unless-stopped
+
+volumes:
+  vote_data:
