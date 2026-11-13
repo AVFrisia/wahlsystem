@@ -9,7 +9,8 @@ WORKDIR /var/www/html
 
 COPY . .
 
-RUN composer install --no-dev --optimize-autoloader
+RUN composer install --no-dev --optimize-autoloader && \
+    chmod 777 /tmp
 
 EXPOSE 80
 
