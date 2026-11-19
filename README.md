@@ -6,40 +6,63 @@ Anonymes, datenbankloses Stimmabgabesystem
 
 ## Installation
 
-Erfordert nur ein Server mit mindestens PHP 8. Alle Dateien in dieser Repository können direkt in den Wurzelordner abgelegt werden.
+### Local Setup (Development)
 
-## Sicherheit
+1. Install dependencies:
+   ```bash
+   composer install --no-dev
+   ```
 
-### HTTPS
+2. Run static analysis:
+   ```bash
+   composer run-script psalm
+   ```
 
-Es ist imperativ, dass HTTPS benutzt wird, damit Wahldaten sowie PINs nur zwischen Wähler und Server sichtbar sind.
+3. Run the app locally (e.g. PHP built-in server):
+   ```bash
+   php -S localhost:8080
+   ```
 
-### Speicherung der Wahldateien
+### Docker Build & Run
 
-Wahldateien werden im von PHP designierten temporären Verzeichnis gespeichert. Unter Unixoiden Systemen wird die Datei auch mit `0600`-Berechtigungen versehen um vor Zugriff Anderer zu schützen.
+1. Build the Docker image:
+   ```bash
+   docker build -t wahlsystem .
+   ```
 
-## Format
+2. Run the container:
+   ```bash
+   docker run -p 8080:80 wahlsystem
+   ```
 
-```json
-{
-    "pin": "0520",
-    "description": "Entlastung des Fuxmajors",
-    "type": "grade",
-    "votes": [
-        {
-            "time": 1618270119,
-            "ip": "192.168.1.128",
-            "session-id": "8O3Bjrnr50fzly3Vc0ifku2wuMYnuM8w",
-            "contents": 2
-        }
-        {
-            "time": 1618270123,
-            "ip": "192.168.1.69",
-            "session-id": "TqCPomTL7mI0XSGyxBhLrdVKbWYgh04a",
-            "contents": 1
-        }
-    ]
-}
-```
+3. Access the application at `http://localhost:8080`.
 
-*Beispiel: 2 eingegangene Stimmen zur Entlastung des Fuxmajors*
+### Security & HTTPS
+
+- HTTPS is required for secure vote transmission. In production, use a reverse proxy (e.g., Nginx) or configure Apache to enforce HTTPS.
+- The Docker container runs on port 80 (HTTP). For HTTPS, configure your reverse proxy or use `docker-compose` with a TLS-terminating proxy.
+
+## Usage
+
+- **Create a vote**: POST to `/create-vote.php` with `type`, `description`, and `pin`.
+- **Vote**: GET `/vote.php?pin=<pin>` to view, POST to `/vote.php?pin=<pin>` with `votedata` and `csrf_token` to submit.
+- **Results**: GET `/results.php?pin=<pin>` to view results.
+
+## Security Notes
+
+- All vote files are stored in a private subdirectory of `sys_get_temp_dir()` (e.g. `/tmp/.wahlsystem/<pin>.json`) with `0600` permissions.
+- HTTPS is mandatory for production use.
+- CSRF protection is implemented on all POST endpoints.
+- Session cookies are hardened with `secure`, `httponly`, and `samesite=Lax` flags.
+- Path traversal is prevented by validating PINs as numeric strings only.
+
+## CI/CD
+
+- **Linting**: Super-linter runs on every push/PR.
+- **PHP**: Linting and dependency validation via Composer.
+- **Docker**: Image build and test via GitHub Actions.
+- **Dependabot**: Automated dependency updates.
+
+## Testing
+
+Tests are not yet implemented; a `composer run-script test` placeholder is configured.
