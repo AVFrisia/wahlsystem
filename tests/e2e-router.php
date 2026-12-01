@@ -4,21 +4,25 @@ declare(strict_types=1);
 
 // Router used by `php -S` for the end-to-end test: hand every request to the
 // front controller and serve static assets directly.
-$path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/';
-$target = __DIR__ . '/..' . $path;
+$requestUri = $_SERVER['REQUEST_URI'] ?? '/';
+$path = parse_url($requestUri, PHP_URL_PATH);
+$path = \is_string($path) ? $path : '/';
+$documentRoot = __DIR__ . '/..';
+$target = $documentRoot . $path;
 
 if ($path !== '/' && is_file($target)) {
     return false;
 }
 
-if ($path === '/' || $path === '') {
-    require __DIR__ . '/../index.php';
+if ($path === '/') {
+    require $documentRoot . '/index.php';
 
     return true;
 }
 
-$script = __DIR__ . '/..' . $path;
-if (is_file($script) && str_ends_with($script, '.php')) {
+$script = $documentRoot . $path;
+
+if (str_ends_with($script, '.php') && is_file($script)) {
     require $script;
 
     return true;

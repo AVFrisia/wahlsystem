@@ -28,12 +28,14 @@
         "check": [
             "@psalm",
             "@test"
-        ]
+        ],
+        "e2e": "tests/e2e.sh"
     },
     "scripts-descriptions": {
         "test": "Run the PHPUnit test suite",
         "psalm": "Run static analysis with Psalm",
-        "check": "Run static analysis and tests (use before committing)"
+        "check": "Run static analysis and tests (use before committing)",
+        "e2e": "Run the end-to-end test against the built-in PHP server"
     },
     "authors": [
         {

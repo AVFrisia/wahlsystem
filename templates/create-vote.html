@@ -2,16 +2,17 @@
 {% block title %}Wahl Erstellen{% endblock %}
 {% block content %}
 <form class="uk-form-horizontal" action="create-vote.php" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="uk-margin">
       <label class="uk-form-label" for="pin">PIN</label>
       <div class="uk-form-controls">
-        <input type="text" class="uk-input" name="pin" value="{{ pin }}" readonly>
+        <input type="text" id="pin" class="uk-input" name="pin" value="{{ pin }}" readonly>
       </div>
     </div>
     <div class="uk-margin">
-      <label class="uk-form-label" for="pin">Beschreibung</label>
+      <label class="uk-form-label" for="description">Beschreibung</label>
       <div class="uk-form-controls">
-        <input type="text" class="uk-input" name="description" placeholder="Wahl zum Senior..." value="">
+        <input type="text" id="description" class="uk-input" name="description" placeholder="Wahl zum Senior..." maxlength="120" value="" required>
       </div>
     </div>
     <div class="uk-margin">
@@ -19,9 +20,9 @@
         Art der Wahl
       </div>
       <div class="uk-form-controls uk-form-controls-text">
-        <label for="grade-option"><input class="uk-radio" type="radio" id="grade-option" name="type" value="grade" checked> <span uk-icon="hashtag"></span> Note</label><br>
-        <label for="binary-option"><input class="uk-radio" type="radio" id="binary-option" name="type" value="binary"> <span uk-icon="pencil"></span> Dafür/Dagegen</label><br>
-        <label for="text-option"><input class="uk-radio" type="radio" id="text-option" name="type" value="text"> <span uk-icon="comments"></span> Text</label>
+        {% for type in types %}
+          <label for="{{ type.value }}-option"><input class="uk-radio" type="radio" id="{{ type.value }}-option" name="type" value="{{ type.value }}"{% if loop.first %} checked{% endif %}> {{ type.label }}</label><br>
+        {% endfor %}
       </div>
     </div>
     <div class="uk-margin">

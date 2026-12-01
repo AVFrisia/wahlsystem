@@ -5,20 +5,24 @@
 
 <!-- Our voting form -->
 <form class="uk-form-stacked" action="vote.php?pin={{ votedata.pin }}" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="uk-margin">
     {% if votedata.type == "grade" %}
       <label class="uk-form-label" for="grade">Note</label>
       <div class="uk-form-controls">
         <select id="grade" class="uk-select" name="votedata">
-          <option>1</option>
-          <option>2</option>
-          <option>3</option>
-          <option>4</option>
-          <option>5</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
         </select>
       </div>
     {% elseif votedata.type == "text" %}
-      <textarea class="uk-textarea" name="votedata" placeholder="Stimme..." required></textarea>
+      <label class="uk-form-label" for="text-vote">Stimme</label>
+      <div class="uk-form-controls">
+        <textarea id="text-vote" class="uk-textarea" name="votedata" placeholder="Stimme..." maxlength="500" required></textarea>
+      </div>
     {% elseif votedata.type == "binary" %}
       <div class="uk-form-label">
         Entscheidung

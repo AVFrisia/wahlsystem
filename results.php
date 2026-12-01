@@ -1,13 +1,21 @@
 <?php
 
-require_once __DIR__ . '/vendor/autoload.php';
-require "util.php";
+declare(strict_types=1);
 
-$votedata = get_vote($_GET["pin"]);
+use App\Http\Request;
+use App\Pin;
+use App\VoteResults;
 
-$loader = new \Twig\Loader\FilesystemLoader('templates');
-$twig = new \Twig\Environment($loader, ['cache' => '.cache']);
+require_once __DIR__ . '/bootstrap.php';
 
-echo $twig->render('results.html', ['votedata' => $votedata]);
-exit();
-?>
+/** @var App\Application $app */
+
+$app->handle(static function () use ($app): void {
+    $pin = Pin::fromRequest(Request::query('pin'));
+    $vote = $app->votes->get($pin);
+
+    $app->render('results.html', [
+        'votedata' => $vote->toArray(),
+        'results' => VoteResults::fromVote($vote),
+    ]);
+});

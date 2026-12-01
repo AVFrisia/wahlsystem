@@ -77,7 +77,16 @@ STATUS="$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/vote.php?pin=../../etc
 
 # 10. POST without CSRF token is rejected.
 STATUS="$(curl -s -o /dev/null -w '%{http_code}' -b "${COOKIE_JAR}" \
-  -d "votedata=1" "${BASE}/vote.php?pin=${PIN}")"
+  -d "pin=1111&description=x&type=grade" "${BASE}/create-vote.php")"
 [ "${STATUS}" = "400" ] || fail "missing csrf should be 400, got ${STATUS}"
+
+# 11. Votes are only created with a valid CSRF token.
+[ ! -f "${STORAGE_DIR}/1111.json" ] || fail "vote created without csrf token"
+
+# 12. The stored file is private and valid JSON.
+MODE="$(stat -c '%a' "${STORAGE_DIR}/${PIN}.json")"
+[ "${MODE}" = "600" ] || fail "expected mode 600, got ${MODE}"
+php -r 'exit(json_decode(file_get_contents($argv[1]), true) === null ? 1 : 0);' "${STORAGE_DIR}/${PIN}.json" \
+  || fail "stored vote is not valid JSON"
 
 echo "OK: end-to-end flow passed (pin ${PIN})"

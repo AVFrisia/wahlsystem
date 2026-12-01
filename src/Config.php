@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App;
+
+/**
+ * Runtime configuration, resolved from environment variables with sensible
+ * production defaults.
+ *
+ * | Variable              | Default                        | Purpose                                  |
+ * |-----------------------|--------------------------------|------------------------------------------|
+ * | `WAHL_STORAGE_DIR`    | `<sys_temp>/wahlsystem`        | where `<pin>.json` files are written     |
+ * | `WAHL_TWIG_CACHE`     | `<project>/.cache/twig`        | compiled Twig templates                  |
+ * | `WAHL_APP_ENV`        | `prod`                         | `dev` enables Twig debug + strict vars   |
+ * | `WAHL_SECURE_COOKIES` | `1`                            | set to `0` only when serving plain HTTP  |
+ * | `WAHL_RETENTION_DAYS` | `7`                            | votes are purged after this many days    |
+ */
+final class Config
+{
+    public function __construct(
+        public readonly string $storageDir,
+        public readonly string $twigCacheDir,
+        public readonly string $templateDir,
+        public readonly bool $debug,
+        public readonly bool $secureCookies,
+        public readonly int $retentionDays,
+    ) {
+    }
+
+    public static function fromEnvironment(string $rootDir): self
+    {
+        $env = static function (string $name, string $default) : string {
+            $value = getenv($name);
+
+            return $value === false || $value === '' ? $default : $value;
+        };
+
+        $retention = (int) $env('WAHL_RETENTION_DAYS', '7');
+
+        return new self(
+            rtrim($env('WAHL_STORAGE_DIR', sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'wahlsystem'), '/'),
+            rtrim($env('WAHL_TWIG_CACHE', $rootDir . '/.cache/twig'), '/'),
+            $rootDir . '/templates',
+            $env('WAHL_APP_ENV', 'prod') === 'dev',
+            $env('WAHL_SECURE_COOKIES', '1') === '1',
+            $retention > 0 ? $retention : 7,
+        );
+    }
+}

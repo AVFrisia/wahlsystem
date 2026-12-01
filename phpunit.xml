@@ -8,8 +8,8 @@
          cacheDirectory=".cache/phpunit"
 >
     <testsuites>
-        <testsuite name="legacy">
-            <directory>tests/Legacy</directory>
+        <testsuite name="unit">
+            <directory>tests/Unit</directory>
         </testsuite>
     </testsuites>
 

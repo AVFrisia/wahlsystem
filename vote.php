@@ -1,32 +1,37 @@
 <?php
 
-require_once __DIR__ . '/vendor/autoload.php';
-require "util.php";
+declare(strict_types=1);
 
-$loader = new \Twig\Loader\FilesystemLoader('templates');
-$twig = new \Twig\Environment($loader, ['cache' => '.cache']);
+use App\Http\Csrf;
+use App\Http\Request;
+use App\Http\Response;
+use App\Pin;
+use App\VoteResults;
 
-$votedata = get_vote($_GET["pin"]);
+require_once __DIR__ . '/bootstrap.php';
 
-// If votedata is null, the vote hasn't been created yet
-if (is_null($votedata)) {
-    echo $twig->render('error.html', ['title' => "Wahl existiert nicht", 'message' => 'Eine Wahl mit PIN '.$_GET["pin"].' konnte nicht gefunden werden. Vielleicht wurde Sie noch nicht frei gegeben?']);
-    exit();
-}
+/** @var App\Application $app */
 
-// Stop someone from voting twice
-if (has_voted($_GET['pin'])) {
-    echo $twig->render('error.html', ['title' => "Schon gewählt", 'message' => 'Du hast bereits für diese Wahl eine Stimme abgegeben.']);
-    exit();
- }
+$app->handle(static function () use ($app): void {
+    $pin = Pin::fromRequest(Request::query('pin'));
+    $vote = $app->votes->get($pin);
+    $sessionId = (string) session_id();
 
-// If we have vote contents, add them to the appropriate file
-if (isset($_POST['votedata'])) {
-    append_vote($_GET['pin'], $_POST['votedata']);
-    header('Location: /results.php?pin=' . $_GET["pin"]);
-    exit();
-   }
+    if ($app->votes->hasVoted($pin, $sessionId)) {
+        $app->templates->renderError(409, 'Schon gewählt', 'Du hast bereits für diese Wahl eine Stimme abgegeben.');
+    }
 
-echo $twig->render('vote.html', ['votedata' => $votedata]);
+    if (Request::isPost()) {
+        Csrf::assertValid(Request::post('csrf'));
 
-?>
+        $app->votes->castBallot($pin, Request::post('votedata'), $sessionId, Request::voterHash());
+
+        Response::redirect('/results.php?pin=' . $pin->value);
+    }
+
+    $app->render('vote.html', [
+        'votedata' => $vote->toArray(),
+        'results' => VoteResults::fromVote($vote),
+        'csrf' => Csrf::token(),
+    ]);
+});

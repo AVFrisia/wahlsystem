@@ -1,23 +1,36 @@
 # AGENTS.md
 
 ## Overview
-Anonymous, database-less voting system (plain PHP 8+, Twig 3, Composer, UIkit frontend). Deploy by copying all files into a web root (README) or via `Dockerfile` (`php:8-apache` + `composer install`).
+Anonymous, database-less voting system: plain PHP 8.1+ with Twig 3 and UIkit, Composer, no framework and no database. Votes are JSON files on disk. UI text is German; keep it that way.
 
-## Entry points (repo root)
-- `index.php` – home page.
-- `create-vote.php` – GET: form with random 4-digit PIN; POST (`type`, `description`, `pin`): creates the vote, redirects to `vote.php?pin=...`.
-- `vote.php` – GET `?pin=`: voting form (errors if vote missing or session already voted); POST `votedata`: appends vote, redirects to `results.php?pin=...`.
-- `results.php` – GET `?pin=`: results.
+## Layout
+- `bootstrap.php` – front controller shared by every entry point: autoload, error display off, security headers, session cookie params, `session_start()`, builds `App\Application`.
+- `index.php`, `create-vote.php`, `vote.php`, `results.php`, `vote-redirect.php` – thin controllers: parse request → `VotingService` → render or redirect. Business logic does **not** belong here.
+- `src/` – PSR-4 `App\`: `Pin` (four digits, the only thing allowed near a file path), `VoteType` (enum, also does ballot parsing), `Vote`/`Ballot`/`VoteResults`, `VoteStore` (file I/O + locking), `VotingService` (use cases), `Config` (env vars), `Http\*`, `View\TemplateRenderer`.
+- `templates/` – Twig; `base.html` loads UIkit from `/vendor/uikit/...`.
+- `bin/purge.php` – deletes votes older than `WAHL_RETENTION_DAYS`; run daily via cron.
+- `tests/` – `tests/Unit` (PHPUnit), `tests/e2e.sh` (curl flow against `php -S` via `tests/e2e-router.php`).
 
-## Votes
-- Types: `grade` (int), `binary` (bool; `"NULL"` = abstention), `text` — see `append_vote()` in `util.php`.
-- Stored as JSON at `sys_get_temp_dir()/<pin>.json`, written with `LOCK_EX` + `chmod 0600`. Entry fields: `time`, `ip` (sha1 of REMOTE_ADDR), `session-id`, `contents`. One vote per PHP session (`has_voted()`).
+## Commands
+```bash
+composer install      # dev deps (PHPUnit 11, Psalm 6) are required for the checks
+composer check        # Psalm (level 3) + PHPUnit — run before committing
+composer test         # PHPUnit only
+composer psalm        # Psalm only
+./tests/e2e.sh        # full create -> vote -> results flow, isolated temp dirs
+php -S localhost:8000 -t . tests/e2e-router.php   # manual local run
+```
+CI (`.github/workflows/php.yml`) runs `composer validate --strict`, install, Psalm, PHPUnit and `tests/e2e.sh`. `linter.yml` runs Super Linter on changed files only.
 
-## Setup & checks
-- `composer install` (only runtime deps: `twig/twig`, `uikit/uikit`; no `require-dev`, so `--no-dev` changes nothing).
-- No test suite. CI: `linter.yml` (Super Linter, changed files only), `php.yml` (`composer validate --strict` + install), `docker-image.yml` (docker build). Dependabot updates composer/actions daily.
-- Psalm is NOT a dependency: `psalm.xml` exists but Psalm is not in `composer.json`/`composer.lock`, so `vendor/bin/psalm` will not exist after `composer install`. Don't assume static analysis is available locally.
+## Invariants (do not break)
+- **On-disk format is the API**: `<pin>.json` with `pin`, `description`, `type`, `votes[]` where each ballot has `time`, `ip` (sha1 of the client address), `session-id`, `contents`. Old vote files must keep loading; `contents` is a number/`true`/`false`/`null`/string depending on `type`.
+- Vote types are exactly `grade` (1–5), `binary` (`1`, `0`, `NULL` = abstention), `text` (≤500 chars).
+- One ballot per PHP session, enforced inside the store's exclusive lock.
+- Every write goes through `VoteStore`: `flock(LOCK_EX)` + temp file + `rename()` + `chmod 0600`.
+- All POSTs require the CSRF token (`App\Http\Csrf`); PINs always go through `App\Pin::fromRequest()`.
 
 ## Gotchas
-- HTTPS is mandatory in production (README "Sicherheit") — PINs and votes must not travel in plaintext.
-- `vendor/` (incl. UIkit assets served from `/vendor/uikit/...`) and the Twig cache dir `.cache/` must be present and writable in the deployed web root; both are gitignored.
+- No static analysis without dev deps; `vendor/bin/psalm` only exists after a full `composer install` (not `--no-dev`).
+- Twig's cache dir comes from `WAHL_TWIG_CACHE`; in `dev` (`WAHL_APP_ENV=dev`) `strict_variables` is on, so templates fail loudly on typos.
+- The app must be served over HTTPS in production (`WAHL_SECURE_COOKIES=1` assumes it); only the e2e script and local `php -S` run without it.
+- `.cache/`, `vendor/` and `var/` are gitignored; the Docker image sets `WAHL_STORAGE_DIR=/var/lib/wahlsystem` as a volume.
