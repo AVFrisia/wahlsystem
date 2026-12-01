@@ -1,0 +1,11 @@
+vendor/
+.cache/
+.git/
+.github/
+.gitignore
+docker-compose.yml
+phpunit.xml
+psalm.xml
+tests/
+var/
+phpunit.xml.dist

@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# End-to-end smoke test: boots the app with PHP's built-in server in an
+# isolated temporary directory and walks the full create -> vote -> results
+# flow, exactly like a browser would.
+#
+# Usage: ./tests/e2e.sh [port]      (default port: 8123)
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PORT="${1:-8123}"
+BASE="http://127.0.0.1:${PORT}"
+
+if [ ! -d "${ROOT_DIR}/vendor" ]; then
+  echo "vendor/ missing - run 'composer install' first" >&2
+  exit 1
+fi
+
+WORK_DIR="$(mktemp -d)"
+COOKIE_JAR="${WORK_DIR}/cookies.txt"
+STORAGE_DIR="${WORK_DIR}/votes"
+mkdir -p "${STORAGE_DIR}"
+
+export WAHL_STORAGE_DIR="${STORAGE_DIR}"
+export WAHL_TWIG_CACHE="${WORK_DIR}/twig-cache"
+export WAHL_APP_ENV=dev
+
+php -S "127.0.0.1:${PORT}" -t "${ROOT_DIR}" "${ROOT_DIR}/tests/e2e-router.php" \
+  >"${WORK_DIR}/server.log" 2>&1 &
+SERVER_PID=$!
+trap 'kill "${SERVER_PID}" 2>/dev/null || true; rm -rf "${WORK_DIR}"' EXIT
+
+for _ in $(seq 1 50); do
+  if curl -fsS -o /dev/null "${BASE}/"; then break; fi
+  sleep 0.1
+done
+
+fail() { echo "FAIL: $*" >&2; echo "--- server log ---" >&2; tail -20 "${WORK_DIR}/server.log" >&2; exit 1; }
+
+# 1. Home page renders.
+curl -fsS -o /dev/null "${BASE}/" || fail "home page"
+
+# 2. Create-vote form renders with a PIN.
+CREATE_HTML="$(curl -fsS -c "${COOKIE_JAR}" "${BASE}/create-vote.php")" || fail "create-vote form"
+PIN="$(printf '%s' "${CREATE_HTML}" | grep -oE 'name="pin" value="[0-9]{4}"' | grep -oE '[0-9]{4}' | head -1)"
+[ -n "${PIN}" ] || fail "no pin in create form"
+CSRF="$(printf '%s' "${CREATE_HTML}" | grep -oE 'name="csrf" value="[^"]+"' | sed 's/.*value="//; s/"$//' | head -1)"
+echo "pin=${PIN}"
+
+# 3. Create a binary vote.
+curl -fsS -o /dev/null -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "pin=${PIN}&description=E2E%20Wahl&type=binary&csrf=${CSRF}" \
+  "${BASE}/create-vote.php" || fail "create vote"
+
+# 4. Vote page renders and shows the description.
+VOTE_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE}/vote.php?pin=${PIN}")" || fail "vote page"
+printf '%s' "${VOTE_HTML}" | grep -q "E2E Wahl" || fail "vote page missing description"
+
+# 5. Cast a vote.
+VOTE_CSRF="$(printf '%s' "${VOTE_HTML}" | grep -oE 'name="csrf" value="[^"]+"' | sed 's/.*value="//; s/"$//' | head -1)"
+curl -fsS -o /dev/null -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "votedata=1&csrf=${VOTE_CSRF}" "${BASE}/vote.php?pin=${PIN}" || fail "cast vote"
+
+# 6. Results show the vote and the majority.
+RESULTS_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE}/results.php?pin=${PIN}")" || fail "results page"
+printf '%s' "${RESULTS_HTML}" | grep -q "Dafür" || fail "results missing tally"
+
+# 7. Voting again is refused.
+curl -sS -b "${COOKIE_JAR}" "${BASE}/vote.php?pin=${PIN}" | grep -qiE "bereits|Schon" || fail "double vote not blocked"
+
+# 8. Unknown PIN yields a 404.
+STATUS="$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/vote.php?pin=0000")"
+[ "${STATUS}" = "404" ] || fail "unknown pin should be 404, got ${STATUS}"
+
+# 9. Path traversal is rejected.
+STATUS="$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/vote.php?pin=../../etc/passwd")"
+[ "${STATUS}" = "400" ] || fail "traversal pin should be 400, got ${STATUS}"
+
+# 10. POST without CSRF token is rejected.
+STATUS="$(curl -s -o /dev/null -w '%{http_code}' -b "${COOKIE_JAR}" \
+  -d "votedata=1" "${BASE}/vote.php?pin=${PIN}")"
+[ "${STATUS}" = "400" ] || fail "missing csrf should be 400, got ${STATUS}"
+
+echo "OK: end-to-end flow passed (pin ${PIN})"
