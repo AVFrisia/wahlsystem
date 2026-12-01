@@ -8,7 +8,6 @@ Anonymous, database-less voting system (plain PHP 8+, Twig 3, Composer, UIkit fr
 - `create-vote.php` – GET: form with random 4-digit PIN; POST (`type`, `description`, `pin`): creates the vote, redirects to `vote.php?pin=...`.
 - `vote.php` – GET `?pin=`: voting form (errors if vote missing or session already voted); POST `votedata`: appends vote, redirects to `results.php?pin=...`.
 - `results.php` – GET `?pin=`: results.
-- `pull.php` – DANGEROUS and web-reachable: runs `git reset --hard HEAD && git pull` via `shell_exec`. Never request it.
 
 ## Votes
 - Types: `grade` (int), `binary` (bool; `"NULL"` = abstention), `text` — see `append_vote()` in `util.php`.
@@ -17,7 +16,7 @@ Anonymous, database-less voting system (plain PHP 8+, Twig 3, Composer, UIkit fr
 ## Setup & checks
 - `composer install` (only runtime deps: `twig/twig`, `uikit/uikit`; no `require-dev`, so `--no-dev` changes nothing).
 - No test suite. CI: `linter.yml` (Super Linter, changed files only), `php.yml` (`composer validate --strict` + install), `docker-image.yml` (docker build). Dependabot updates composer/actions daily.
-- Psalm is NOT installed: `psalm.xml` exists (errorLevel 5) but Psalm is not in `composer.json`/`composer.lock`, and `psalm.xml` references a `footer.php` that no longer exists. Don't assume `vendor/bin/psalm` works.
+- Psalm is NOT a dependency: `psalm.xml` exists but Psalm is not in `composer.json`/`composer.lock`, so `vendor/bin/psalm` will not exist after `composer install`. Don't assume static analysis is available locally.
 
 ## Gotchas
 - HTTPS is mandatory in production (README "Sicherheit") — PINs and votes must not travel in plaintext.
