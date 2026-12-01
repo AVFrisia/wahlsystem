@@ -6,7 +6,7 @@ Anonymes, datenbankloses Stimmabgabesystem
 
 ## Installation
 
-Erfordert einen Server mit PHP 8.1 oder neuer. Für ein Paket genügt es, alle Dateien in den Wurzelordner zu legen; `vendor/` wird dabei wie üblich mit `composer install --no-dev` erzeugt.
+Erfordert einen Server mit PHP 8.1 oder neuer (empfohlen: die jeweils aktuelle PHP-Version). Für ein Paket genügt es, alle Dateien in den Wurzelordner zu legen; `vendor/` wird dabei wie üblich mit `composer install --no-dev` erzeugt.
 
 Alternativ gibt es ein Container-Image:
 

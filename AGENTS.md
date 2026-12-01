@@ -35,3 +35,4 @@ CI (`.github/workflows/php.yml`) runs `composer validate --strict`, install, Psa
 - Twig's cache dir comes from `WAHL_TWIG_CACHE`; in `dev` (`WAHL_APP_ENV=dev`) `strict_variables` is on, so templates fail loudly on typos.
 - The app must be served over HTTPS in production (`WAHL_SECURE_COOKIES=1` assumes it); only the e2e script and local `php -S` run without it.
 - `.cache/`, `vendor/` and `var/` are gitignored; the Docker image sets `WAHL_STORAGE_DIR=/var/lib/wahlsystem` as a volume.
+- **PHP version**: `require.php` is `>=8.1` (the runtime floor), but `composer.json` sets `config.platform.php` to the newest PHP and CI runs on the latest version. Dev dependencies (Psalm → symfony/console) need a recent PHP; after changing the pin, run `composer update --lock` so `composer install` keeps working on the CI image. Never run `composer update` with a platform older than CI, or the lock gets packages CI cannot install.
