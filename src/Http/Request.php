@@ -30,10 +30,11 @@ final class Request
     }
 
     /**
-     * Hashed client address. Never store the plain IP.
+     * Raw client address. It is only ever passed to the service, which hashes
+     * it before it can reach a vote file.
      */
-    public static function voterHash(): string
+    public static function clientAddress(): string
     {
-        return sha1($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        return $_SERVER['REMOTE_ADDR'] ?? 'unknown';
     }
 }

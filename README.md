@@ -26,8 +26,11 @@ Alle Einstellungen kommen aus Umgebungsvariablen:
 | `WAHL_APP_ENV`        | `prod`                     | `dev` aktiviert Twig-Debug und `strict_variables`      |
 | `WAHL_SECURE_COOKIES` | `1`                        | `0` nur bei Testbetrieb über unverschlüsseltes HTTP    |
 | `WAHL_RETENTION_DAYS` | `7`                        | Aufbewahrungsfrist für Wahlen (siehe Löschung)         |
+| `WAHL_HASH_KEY`       | automatisch erzeugt        | Schlüssel zur Pseudonymisierung von IP und Session-ID  |
 
 Verzeichnis für `WAHL_STORAGE_DIR` und `WAHL_TWIG_CACHE` müssen für den Webserver beschreibbar sein.
+
+Wird `WAHL_HASH_KEY` nicht gesetzt, erzeugt die Anwendung einmalig eine zufällige Schlüsseldatei `<WAHL_STORAGE_DIR>/.hash-key` (Modus `0600`). Diese Datei sollte gesichert werden, aber nie ins Repository gelangen; wird sie gelöscht, ändern sich alle Hashes, und bereits abgegebene Stimmen lassen sich keiner Session mehr zuordnen.
 
 ## Löschung alter Wahlen
 
@@ -60,7 +63,16 @@ PINs werden auf genau vier Ziffern geprüft, Formulare sind mit einem CSRF-Token
 
 ### Speicherung der Wahldateien
 
-Wahldateien werden im konfigurierten Speicherverzeichnis gespeichert. Unter Unixoiden Systemen wird die Datei auch mit `0600`-Berechtigungen versehen um vor Zugriff Anderer zu schützen. Die IP-Adresse der Wähler:innen wird nur als SHA-1-Hash abgelegt.
+Wahldateien werden im konfigurierten Speicherverzeichnis gespeichert. Unter Unixoiden Systemen wird die Datei auch mit `0600`-Berechtigungen versehen um vor Zugriff Anderer zu schützen.
+
+### Anonymisierung personenbezogener Daten
+
+In die Wahldateien gelangen keine personenbezogenen Daten im Klartext:
+
+- Die **IP-Adresse** wird nicht gespeichert.
+- Die **Session-ID**, die eine Wählerin über mehrere Stimmabgaben hinweg identifizieren könnte, wird nicht gespeichert.
+
+Beide Werte werden vor dem Schreiben mit einem server-seitigen Schlüssel pseudonymisiert (HMAC-SHA256, auf 128 Bit gekürzt). Ein einfacher `sha1()` reicht dafür nicht aus, da sich IPv4-Adressen in Sekunden zurückrechnen lassen. Ohne den Schlüssel (`WAHL_HASH_KEY` bzw. `.hash-key`) sind die gespeicherten Werte nicht mehr zuzuordnen.
 
 ## Format
 
@@ -72,14 +84,14 @@ Wahldateien werden im konfigurierten Speicherverzeichnis gespeichert. Unter Unix
     "votes": [
         {
             "time": 1618270119,
-            "ip": "192.168.1.128",
-            "session-id": "8O3Bjrnr50fzly3Vc0ifku2wuMYnuM8w",
+            "ip": "6457baf47c287571ef107d7a338a0b53",
+            "session-id": "26b1521e5d6aad6c272802b5389f88c4",
             "contents": 2
         },
         {
             "time": 1618270123,
-            "ip": "192.168.1.69",
-            "session-id": "TqCPomTL7mI0XSGyxBhLrdVKbWYgh04a",
+            "ip": "8d1c9f0ea2b34c75d6e0f1a2b3c4d5e6",
+            "session-id": "b4f0d2c8a1e34f67b90c1d2e3f4a5b6c",
             "contents": 1
         }
     ]
@@ -88,4 +100,10 @@ Wahldateien werden im konfigurierten Speicherverzeichnis gespeichert. Unter Unix
 
 *Beispiel: 2 eingegangene Stimmen zur Entlastung des Fuxmajors*
 
-Das Format bleibt gegenüber früheren Versionen unverändert, bestehende Wahldateien funktionieren weiter. `contents` ist je nach `type` eine Zahl (Note), ``true``/``false``/``null`` (Dafür/Dagegen/Enthaltung) oder ein Text.
+`ip` und `session-id` enthalten pseudonymisierte Werte (siehe oben), keine Klardaten.
+
+Das Format bleibt gegenüber früheren Versionen lesbar, bestehende Wahldateien funktionieren weiter. `contents` ist je nach `type` eine Zahl (Note), `true`/`false`/`null` (Dafür/Dagegen/Enthaltung) oder ein Text.
+
+### Hinweis zu älteren Wahldateien
+
+Wahldateien aus Versionen vor dieser Umstellung enthalten in `session-id` die **Klartext-Session-ID** (und in `ip` einen ungesalzenen SHA-1 der Adresse, der sich zurückrechnen lässt). Diese Dateien werden nicht automatisch migriert, da sich die Klartext-Session-ID nicht rekonstruieren lässt. Sie unterliegen aber derselben Aufbewahrungsfrist und werden von `bin/purge.php` nach spätestens `WAHL_RETENTION_DAYS` gelöscht; bis dahin sollte das Speicherverzeichnis entsprechend geschützt sein.

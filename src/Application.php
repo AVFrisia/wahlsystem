@@ -18,11 +18,14 @@ final class Application
 {
     public readonly VotingService $votes;
 
+    public readonly Hasher $hasher;
+
     public function __construct(
         public readonly Config $config,
         public readonly TemplateRenderer $templates,
     ) {
-        $this->votes = new VotingService(new VoteStore($config->storageDir));
+        $this->hasher = Hasher::fromStorage($config->storageDir, $config->hashKey);
+        $this->votes = new VotingService(new VoteStore($config->storageDir), $this->hasher);
     }
 
     /**

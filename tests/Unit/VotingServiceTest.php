@@ -7,6 +7,7 @@ namespace App\Tests\Unit;
 use App\Ballot;
 use App\Exception\InvalidInputException;
 use App\Exception\VoteNotFoundException;
+use App\Hasher;
 use App\Pin;
 use App\Vote;
 use App\VoteResults;
@@ -19,13 +20,16 @@ final class VotingServiceTest extends TestCase
 {
     private string $dir;
 
+    private Hasher $hasher;
+
     private VotingService $service;
 
     #[\Override]
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir() . '/wahlsystem-service-' . bin2hex(random_bytes(6));
-        $this->service = new VotingService(new VoteStore($this->dir));
+        $this->hasher = new Hasher(str_repeat('k', 32));
+        $this->service = new VotingService(new VoteStore($this->dir), $this->hasher);
     }
 
     #[\Override]
@@ -59,16 +63,28 @@ final class VotingServiceTest extends TestCase
         $pin = Pin::fromRequest('0123');
         $this->service->createVote($pin, 'Wahl', VoteType::Grade);
 
-        $this->service->castBallot($pin, '4', 'session-1', 'ip-hash', 1234);
+        $this->service->castBallot($pin, '4', 'session-1', '203.0.113.9', 1234);
 
         $ballot = $this->service->get($pin)->ballots[0];
 
         self::assertSame(4, $ballot->contents);
         self::assertSame(1234, $ballot->time);
-        self::assertSame('session-1', $ballot->sessionId);
-        self::assertSame('ip-hash', $ballot->voterHash);
+        self::assertSame($this->hasher->hash('session-1'), $ballot->sessionId);
+        self::assertSame($this->hasher->hash('203.0.113.9'), $ballot->voterHash);
         self::assertTrue($this->service->hasVoted($pin, 'session-1'));
         self::assertFalse($this->service->hasVoted($pin, 'session-2'));
+    }
+
+    public function testStoredFileContainsNoPlainIdentifier(): void
+    {
+        $pin = Pin::fromRequest('0123');
+        $this->service->createVote($pin, 'Wahl', VoteType::Binary);
+        $this->service->castBallot($pin, '1', 'session-plain-42', '203.0.113.9');
+
+        $raw = (string) file_get_contents($this->dir . '/0123.json');
+
+        self::assertStringNotContainsString('203.0.113.9', $raw);
+        self::assertStringNotContainsString('session-plain-42', $raw);
     }
 
     public function testSecondBallotFromSameSessionIsRejected(): void

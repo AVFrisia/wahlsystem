@@ -15,6 +15,7 @@ namespace App;
  * | `WAHL_APP_ENV`        | `prod`                         | `dev` enables Twig debug + strict vars   |
  * | `WAHL_SECURE_COOKIES` | `1`                            | set to `0` only when serving plain HTTP  |
  * | `WAHL_RETENTION_DAYS` | `7`                            | votes are purged after this many days    |
+ * | `WAHL_HASH_KEY`       | generated in storage dir       | secret used to pseudonymise IP + session |
  */
 final class Config
 {
@@ -25,6 +26,7 @@ final class Config
         public readonly bool $debug,
         public readonly bool $secureCookies,
         public readonly int $retentionDays,
+        public readonly ?string $hashKey,
     ) {
     }
 
@@ -37,6 +39,7 @@ final class Config
         };
 
         $retention = (int) $env('WAHL_RETENTION_DAYS', '7');
+        $hashKey = $env('WAHL_HASH_KEY', '');
 
         return new self(
             rtrim($env('WAHL_STORAGE_DIR', sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'wahlsystem'), '/'),
@@ -45,6 +48,7 @@ final class Config
             $env('WAHL_APP_ENV', 'prod') === 'dev',
             $env('WAHL_SECURE_COOKIES', '1') === '1',
             $retention > 0 ? $retention : 7,
+            $hashKey === '' ? null : $hashKey,
         );
     }
 }

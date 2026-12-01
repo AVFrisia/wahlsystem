@@ -15,6 +15,7 @@ final class VotingService
 
     public function __construct(
         private readonly VoteStore $store,
+        private readonly Hasher $hasher,
     ) {
     }
 
@@ -39,20 +40,28 @@ final class VotingService
     }
 
     /**
+     * @param string $voterHash raw client identifier (e.g. the IP address); it is
+     *                          pseudonymised here and never stored verbatim
+     *
      * @throws Exception\VoteNotFoundException
      * @throws InvalidInputException when the ballot is malformed or already cast
      */
     public function castBallot(Pin $pin, mixed $rawBallot, string $sessionId, string $voterHash, ?int $now = null): void
     {
-        $this->store->update($pin, function (Vote $vote) use ($rawBallot, $sessionId, $voterHash, $now): Vote {
-            if ($vote->hasBallotFrom($sessionId)) {
+        // Session ids identify a voter across ballots and are as personal as the
+        // address, so both are stored only as keyed hashes.
+        $sessionIdHash = $this->hasher->hash($sessionId);
+        $addressHash = $this->hasher->hash($voterHash);
+
+        $this->store->update($pin, function (Vote $vote) use ($rawBallot, $sessionIdHash, $addressHash, $now): Vote {
+            if ($vote->hasBallotFrom($sessionIdHash)) {
                 throw new InvalidInputException('Für diese Wahl wurde bereits eine Stimme abgegeben.');
             }
 
             $ballot = new Ballot(
                 $now ?? time(),
-                $voterHash,
-                $sessionId,
+                $addressHash,
+                $sessionIdHash,
                 $vote->type->parseBallot($rawBallot),
             );
 
@@ -62,7 +71,7 @@ final class VotingService
 
     public function hasVoted(Pin $pin, string $sessionId): bool
     {
-        return $this->store->load($pin)->hasBallotFrom($sessionId);
+        return $this->store->load($pin)->hasBallotFrom($this->hasher->hash($sessionId));
     }
 
     /**

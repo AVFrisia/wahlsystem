@@ -24,7 +24,7 @@ $app->handle(static function () use ($app): void {
     if (Request::isPost()) {
         Csrf::assertValid(Request::post('csrf'));
 
-        $app->votes->castBallot($pin, Request::post('votedata'), $sessionId, Request::voterHash());
+        $app->votes->castBallot($pin, Request::post('votedata'), $sessionId, Request::clientAddress());
 
         Response::redirect('/results.php?pin=' . $pin->value);
     }

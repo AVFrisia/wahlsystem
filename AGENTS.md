@@ -6,7 +6,7 @@ Anonymous, database-less voting system: plain PHP 8.1+ with Twig 3 and UIkit, Co
 ## Layout
 - `bootstrap.php` – front controller shared by every entry point: autoload, error display off, security headers, session cookie params, `session_start()`, builds `App\Application`.
 - `index.php`, `create-vote.php`, `vote.php`, `results.php`, `vote-redirect.php` – thin controllers: parse request → `VotingService` → render or redirect. Business logic does **not** belong here.
-- `src/` – PSR-4 `App\`: `Pin` (four digits, the only thing allowed near a file path), `VoteType` (enum, also does ballot parsing), `Vote`/`Ballot`/`VoteResults`, `VoteStore` (file I/O + locking), `VotingService` (use cases), `Config` (env vars), `Http\*`, `View\TemplateRenderer`.
+- `src/` – PSR-4 `App\`: `Pin` (four digits, the only thing allowed near a file path), `VoteType` (enum, also does ballot parsing), `Vote`/`Ballot`/`VoteResults`, `VoteStore` (file I/O + locking), `VotingService` (use cases), `Hasher` (keyed pseudonymisation of IP/session), `Config` (env vars), `Http\*`, `View\TemplateRenderer`.
 - `templates/` – Twig; `base.html` loads UIkit from `/vendor/uikit/...`.
 - `bin/purge.php` – deletes votes older than `WAHL_RETENTION_DAYS`; run daily via cron.
 - `tests/` – `tests/Unit` (PHPUnit), `tests/e2e.sh` (curl flow against `php -S` via `tests/e2e-router.php`).
@@ -23,7 +23,8 @@ php -S localhost:8000 -t . tests/e2e-router.php   # manual local run
 CI (`.github/workflows/php.yml`) runs `composer validate --strict`, install, Psalm, PHPUnit and `tests/e2e.sh`. `linter.yml` runs Super Linter on changed files only.
 
 ## Invariants (do not break)
-- **On-disk format is the API**: `<pin>.json` with `pin`, `description`, `type`, `votes[]` where each ballot has `time`, `ip` (sha1 of the client address), `session-id`, `contents`. Old vote files must keep loading; `contents` is a number/`true`/`false`/`null`/string depending on `type`.
+- **On-disk format is the API**: `<pin>.json` with `pin`, `description`, `type`, `votes[]` where each ballot has `time`, `ip` (keyed hash of the client address), `session-id` (keyed hash of the PHP session id), `contents`. Old vote files must keep loading; `contents` is a number/`true`/`false`/`null`/string depending on `type`.
+- **No personal data in plaintext**: IP address and session id reach disk only through `App\Hasher` (HMAC-SHA256 with `WAHL_HASH_KEY`, or `.hash-key` in the storage dir). Never log or store either raw, and never fall back to a bare `sha1()` — IPv4 space is brute-forceable. The key file must not be deleted (it would break double-vote detection for existing ballots).
 - Vote types are exactly `grade` (1–5), `binary` (`1`, `0`, `NULL` = abstention), `text` (≤500 chars).
 - One ballot per PHP session, enforced inside the store's exclusive lock.
 - Every write goes through `VoteStore`: `flock(LOCK_EX)` + temp file + `rename()` + `chmod 0600`.
