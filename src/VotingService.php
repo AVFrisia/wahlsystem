@@ -95,12 +95,26 @@ final class VotingService
             throw new InvalidInputException('Bitte eine Beschreibung angeben.');
         }
 
+        // json_encode() refuses malformed UTF-8 entirely, which would turn a
+        // bogus description into a server error on the write path.
+        if (!mb_check_encoding($description, 'UTF-8')) {
+            throw new InvalidInputException('Die Beschreibung enthält ungültige Zeichen.');
+        }
+
         if (mb_strlen($description) > self::MAX_DESCRIPTION_LENGTH) {
             throw new InvalidInputException(
                 \sprintf('Die Beschreibung darf höchstens %d Zeichen lang sein.', self::MAX_DESCRIPTION_LENGTH),
             );
         }
 
-        return $description;
+        // Control characters (other than plain line breaks) have no business
+        // in a description either.
+        $clean = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $description);
+
+        if ($clean === null || trim($clean) === '') {
+            throw new InvalidInputException('Die Beschreibung enthält ungültige Zeichen.');
+        }
+
+        return trim($clean);
     }
 }

@@ -89,4 +89,10 @@ MODE="$(stat -c '%a' "${STORAGE_DIR}/${PIN}.json")"
 php -r 'exit(json_decode(file_get_contents($argv[1]), true) === null ? 1 : 0);' "${STORAGE_DIR}/${PIN}.json" \
   || fail "stored vote is not valid JSON"
 
+# 13. A malformed UTF-8 description is rejected as bad input, not a server error.
+STATUS="$(curl -s -o /dev/null -w '%{http_code}' -b "${COOKIE_JAR}" \
+  --data-binary "pin=9901&description=%C3&type=grade&csrf=${CSRF}" "${BASE}/create-vote.php")"
+[ "${STATUS}" = "400" ] || fail "malformed utf-8 should be 400, got ${STATUS}"
+[ ! -f "${STORAGE_DIR}/9901.json" ] || fail "malformed utf-8 created a vote file"
+
 echo "OK: end-to-end flow passed (pin ${PIN})"

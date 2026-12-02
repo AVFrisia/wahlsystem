@@ -31,6 +31,10 @@ final class Application
     /**
      * Runs a controller and turns expected failures into proper error pages.
      *
+     * Anything unexpected (storage failures, encoding errors, ...) becomes a
+     * 500 page instead of a blank one; PHP writes the details to the error
+     * log, where they cannot leak to voters.
+     *
      * @param callable(): (never|void) $controller
      */
     public function handle(callable $controller): void
@@ -41,6 +45,15 @@ final class Application
             $this->templates->renderError(404, 'Wahl nicht gefunden', $e->getMessage());
         } catch (InvalidInputException $e) {
             $this->templates->renderError(400, 'Ungültige Eingabe', $e->getMessage());
+        } catch (\Throwable $e) {
+            error_log('wahlsystem: ' . (string) $e);
+            $this->templates->renderError(
+                500,
+                'Interner Fehler',
+                $this->config->debug
+                    ? $e->getMessage()
+                    : 'Es ist ein unerwarteter Fehler aufgetreten.',
+            );
         }
     }
 

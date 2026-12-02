@@ -61,6 +61,39 @@ final class VotingServiceTest extends TestCase
         $this->service->createVote(Pin::fromRequest('0123'), str_repeat('x', 121), VoteType::Grade);
     }
 
+    public function testCreateRejectsMalformedUtf8Description(): void
+    {
+        $this->expectException(InvalidInputException::class);
+        $this->expectExceptionMessage('ungültige Zeichen');
+
+        $this->service->createVote(Pin::fromRequest('0123'), "Ung\xC3ltig", VoteType::Grade);
+    }
+
+    public function testCreateStripsControlCharacters(): void
+    {
+        $vote = $this->service->createVote(Pin::fromRequest('0123'), "\x01Wahlgang\x7F", VoteType::Grade);
+
+        self::assertSame('Wahlgang', $vote->description);
+    }
+
+    public function testCreateRejectsDescriptionMadeOfControlCharactersOnly(): void
+    {
+        $this->expectException(InvalidInputException::class);
+
+        $this->service->createVote(Pin::fromRequest('0123'), "\x01\x02", VoteType::Grade);
+    }
+
+    public function testTextBallotRejectsMalformedUtf8(): void
+    {
+        $pin = Pin::fromRequest('0123');
+        $this->service->createVote($pin, 'Wahl', VoteType::Text);
+
+        $this->expectException(InvalidInputException::class);
+        $this->expectExceptionMessage('ungültige Zeichen');
+
+        $this->service->castBallot($pin, "Ung\xC3ltig", 'session-1', '203.0.113.9');
+    }
+
     public function testCastBallotStoresParsedValue(): void
     {
         $pin = Pin::fromRequest('0123');
