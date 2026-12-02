@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Ergebnisse{% endblock %}
+{% block head %}
+    {{ parent() }}
+    <script src="/js/print.js" defer></script>
+{% endblock %}
 {% block content %}
 {% include('votename.html') %}
 
@@ -7,7 +11,7 @@
 <div class="uk-button-group">
   <a href="" class="uk-button uk-button-primary" uk-tooltip="Neu laden"><span uk-icon="refresh"></span></a>
   <a href="/" class="uk-button uk-button-default" uk-tooltip="Zurück"><span uk-icon="home"></span></a>
-  <a href="javascript:if(window.print)window.print()" class="uk-button uk-button-default" uk-tooltip="Drucken"><span uk-icon="print"></span></a>
+  <button type="button" id="print-page" class="uk-button uk-button-default" uk-tooltip="Drucken"><span uk-icon="print"></span></button>
 </div>
 
 <!-- Grid -->
@@ -19,7 +23,7 @@
           {% if votedata.type == "grade" %}
             {{ vote.contents }}
           {% elseif votedata.type == "text" %}
-            {{ vote.contents|title }}
+            {{ vote.contents }}
           {% elseif votedata.type == "binary" %}
             {% if vote.contents is same as(true) %}
               Dafür

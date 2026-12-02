@@ -29,7 +29,7 @@
       </div>
       <div class="uk-form-controls uk-form-controls-text">
       <label for="yes-vote">
-        <input class="uk-radio" type="radio" id="yes-vote" name="votedata" value="1" checked> Stimme Dafür</label><br>
+        <input class="uk-radio" type="radio" id="yes-vote" name="votedata" value="1" required> Stimme Dafür</label><br>
         <label for="no-vote">
         <input class="uk-radio" type="radio" id="no-vote" name="votedata" value="0"> Stimme Dagegen</label><br>
         <label for="abstention-vote">
@@ -44,9 +44,9 @@
   </div>
 </form>
 <p>
-  Mit der Stimmabgabe bestätige ich mein Stimmrecht und sehe ein dass eine Abgabe permanent ist. Ich bin Einverstanden, dass jeder Wahlgang zwecks Bewertung 7 Tage <b>anonym</b> gespeichert wird, wonach er permanent gelöscht wird.
+  Mit der Stimmabgabe bestätige ich mein Stimmrecht und sehe ein, dass eine Abgabe permanent ist. Ich bin einverstanden, dass jeder Wahlgang zwecks Bewertung {{ retentionDays }} Tag{% if retentionDays != 1 %}e{% endif %} <b>anonym</b> gespeichert wird, wonach er permanent gelöscht wird.
 </p>
 <p>
-  Nach Abgabe der Stimme bin ich ebenfalls einverstanden, dass Conventsgeheimnis nach Art. 140 GO zu bewahren.
+  Nach Abgabe der Stimme bin ich ebenfalls einverstanden, das Conventsgeheimnis nach Art. 140 GO zu bewahren.
 </p>
 {% endblock %}

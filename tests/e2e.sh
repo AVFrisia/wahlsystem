@@ -114,4 +114,27 @@ printf '%s' "${PURGE}" | grep -qi 'no votes' || fail "unexpected purge output: $
 [ -f "${STORAGE_DIR}/.lock" ] || fail "purge deleted the storage lock"
 [ -f "${STORAGE_DIR}/.hash-key" ] || fail "purge deleted the hash key"
 
+# 17. The other vote types work end to end, each with its own session.
+run_vote_flow() {
+  local type="$1" ballot="$2" needle="$3"
+  local jar html pin csrf
+  jar="$(mktemp "${WORK_DIR}/cookies.XXXXXX")"
+  html="$(curl -fsS -c "${jar}" "${BASE}/create-vote.php")" || fail "create form (${type})"
+  pin="$(printf '%s' "${html}" | grep -oE 'name="pin" value="[0-9]{4}"' | grep -oE '[0-9]{4}' | head -1)"
+  csrf="$(printf '%s' "${html}" | grep -oE 'name="csrf" value="[^"]+"' | sed 's/.*value="//; s/"$//' | head -1)"
+  curl -fsS -o /dev/null -b "${jar}" -c "${jar}" \
+    -d "pin=${pin}&description=E2E%20${type}&type=${type}&csrf=${csrf}" \
+    "${BASE}/create-vote.php" || fail "create vote (${type})"
+  html="$(curl -fsS -b "${jar}" "${BASE}/vote.php?pin=${pin}")" || fail "vote page (${type})"
+  csrf="$(printf '%s' "${html}" | grep -oE 'name="csrf" value="[^"]+"' | sed 's/.*value="//; s/"$//' | head -1)"
+  curl -fsS -o /dev/null -b "${jar}" -c "${jar}" \
+    -d "votedata=${ballot}&csrf=${csrf}" "${BASE}/vote.php?pin=${pin}" || fail "cast vote (${type})"
+  if ! curl -fsS -b "${jar}" "${BASE}/results.php?pin=${pin}" | grep -q "${needle}"; then
+    fail "results missing '${needle}' (${type})"
+  fi
+}
+
+run_vote_flow grade 5 "Durchschnittsnote"
+run_vote_flow text "E2E%20Textstimme" "E2E Textstimme"
+
 echo "OK: end-to-end flow passed (pin ${PIN})"
