@@ -84,4 +84,20 @@ final class HasherTest extends TestCase
 
         (new Hasher(str_repeat('k', 32)))->hash('   ');
     }
+
+    public function testRejectsWeakConfiguredKey(): void
+    {
+        $this->expectException(\RuntimeException::class);
+
+        Hasher::fromStorage($this->dir, 'kurzer-schluessel');
+    }
+
+    public function testAcceptsSixtyFourHexCharacterKey(): void
+    {
+        $hex = bin2hex(random_bytes(32));
+        $configured = Hasher::fromStorage($this->dir, $hex);
+
+        // The configured key must be used verbatim, like any other valid key.
+        self::assertSame((new Hasher($hex))->hash('203.0.113.9'), $configured->hash('203.0.113.9'));
+    }
 }

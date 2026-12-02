@@ -25,6 +25,9 @@ final class Hasher
 
     private const HASH_BYTES = 16;
 
+    /** Shorter keys would be brute-forceable, defeating the whole point. */
+    private const MIN_KEY_LENGTH = 32;
+
     public function __construct(
         private readonly string $key,
     ) {
@@ -38,6 +41,13 @@ final class Hasher
     public static function fromStorage(string $storageDir, ?string $configuredKey = null): self
     {
         if ($configuredKey !== null && $configuredKey !== '') {
+            if (\strlen($configuredKey) < self::MIN_KEY_LENGTH) {
+                throw new \RuntimeException(
+                    'WAHL_HASH_KEY muss mindestens ' . self::MIN_KEY_LENGTH . ' Zeichen lang sein, '
+                    . 'sonst ließe sich die Pseudonymisierung durch Brute-Force brechen.',
+                );
+            }
+
             return new self($configuredKey);
         }
 
@@ -46,7 +56,7 @@ final class Hasher
         if (is_file($keyFile)) {
             $key = trim((string) file_get_contents($keyFile));
 
-            if (\strlen($key) >= 32) {
+            if (\strlen($key) >= self::MIN_KEY_LENGTH) {
                 return new self($key);
             }
         }
@@ -61,18 +71,27 @@ final class Hasher
         $handle = @fopen($keyFile, 'xb');
 
         if ($handle === false) {
-            $existing = trim((string) @file_get_contents($keyFile));
+            // The winner may not have finished writing when we first looked;
+            // give its content a moment to become complete before giving up.
+            for ($attempt = 0; $attempt < 20; $attempt++) {
+                $existing = trim((string) @file_get_contents($keyFile));
 
-            if (\strlen($existing) < 32) {
-                throw new \RuntimeException('Hash-Schlüssel konnte nicht angelegt werden: ' . $keyFile);
+                if (\strlen($existing) >= self::MIN_KEY_LENGTH) {
+                    return new self($existing);
+                }
+
+                usleep(5000);
             }
 
-            return new self($existing);
+            throw new \RuntimeException('Hash-Schlüssel konnte nicht angelegt werden: ' . $keyFile);
         }
 
         try {
             chmod($keyFile, 0600);
-            fwrite($handle, $key);
+
+            if (fwrite($handle, $key) === false) {
+                throw new \RuntimeException('Hash-Schlüssel konnte nicht geschrieben werden: ' . $keyFile);
+            }
         } finally {
             fclose($handle);
         }
