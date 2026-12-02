@@ -23,6 +23,8 @@ mkdir -p "${STORAGE_DIR}"
 export WAHL_STORAGE_DIR="${STORAGE_DIR}"
 export WAHL_TWIG_CACHE="${WORK_DIR}/twig-cache"
 export WAHL_APP_ENV=dev
+# The test server speaks plain HTTP, so the Secure cookie attribute must be off.
+export WAHL_SECURE_COOKIES=0
 
 php -S "127.0.0.1:${PORT}" -t "${ROOT_DIR}" "${ROOT_DIR}/tests/e2e-router.php" \
   >"${WORK_DIR}/server.log" 2>&1 &
@@ -94,5 +96,10 @@ STATUS="$(curl -s -o /dev/null -w '%{http_code}' -b "${COOKIE_JAR}" \
   --data-binary "pin=9901&description=%C3&type=grade&csrf=${CSRF}" "${BASE}/create-vote.php")"
 [ "${STATUS}" = "400" ] || fail "malformed utf-8 should be 400, got ${STATUS}"
 [ ! -f "${STORAGE_DIR}/9901.json" ] || fail "malformed utf-8 created a vote file"
+
+# 14. Caches must not store pages: they carry ballots and CSRF tokens.
+HEADERS="$(curl -fsSI -b "${COOKIE_JAR}" "${BASE}/results.php?pin=${PIN}")"
+printf '%s' "${HEADERS}" | grep -qi '^cache-control: no-store' || fail "missing Cache-Control: no-store"
+printf '%s' "${HEADERS}" | grep -qi "^content-security-policy: .*base-uri 'none'" || fail "CSP missing base-uri"
 
 echo "OK: end-to-end flow passed (pin ${PIN})"
