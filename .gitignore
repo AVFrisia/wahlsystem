@@ -1,3 +1,5 @@
-/.cache/*/*.php
+/.cache/
 composer.phar
 /vendor/
+/var/
+.phpunit.cache/

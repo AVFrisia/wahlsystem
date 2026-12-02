@@ -1,11 +1,9 @@
 <?php
 
-require_once __DIR__ . '/vendor/autoload.php';
-require 'util.php';
+declare(strict_types=1);
 
-$loader = new \Twig\Loader\FilesystemLoader('templates');
-$twig = new \Twig\Environment($loader);
+require_once __DIR__ . '/bootstrap.php';
 
-echo $twig->render('index.html', ['cache' => '.cache']);
+/** @var App\Application $app */
 
-?>
+$app->render('index.html');
