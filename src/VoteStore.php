@@ -10,16 +10,22 @@ use App\Exception\VoteNotFoundException;
 /**
  * Persists votes as `<pin>.json` files in a single directory.
  *
- * Every read-modify-write cycle happens under an exclusive `flock()`, which the
- * previous implementation did not do: it read the file, appended in memory and
- * only locked during the final write, so two simultaneous ballots could lose
- * one another.
+ * Every read-modify-write cycle happens while holding the exclusive lock on
+ * a `.lock` sidecar file in the storage directory. Locking the data file
+ * itself is not enough here: the data file is replaced by `rename()` for crash
+ * safety, and a process that opened the old inode before the rename then
+ * reads stale content after acquiring the lock, silently discarding the
+ * write it never saw. The sidecar is never replaced, so the lock reliably
+ * covers the whole cycle. Mutations are written to a sibling temp file and
+ * renamed into place so readers never observe a half-written document.
  */
 final class VoteStore
 {
     private const FILE_MODE = 0600;
 
     private const DIRECTORY_MODE = 0700;
+
+    private const LOCK_FILE = '.lock';
 
     public function __construct(
         private readonly string $directory,
@@ -42,36 +48,39 @@ final class VoteStore
             throw new VoteNotFoundException('Wahl nicht gefunden.');
         }
 
-        $handle = fopen($path, 'rb');
+        /** @var Vote $vote */
+        $vote = $this->withLock(function () use ($path, $pin): Vote {
+            $handle = fopen($path, 'rb');
 
-        if ($handle === false) {
-            throw new VoteNotFoundException('Wahl nicht lesbar.');
-        }
+            if ($handle === false) {
+                throw new VoteNotFoundException('Wahl nicht lesbar.');
+            }
 
-        try {
-            flock($handle, LOCK_SH);
-            $json = stream_get_contents($handle);
-            flock($handle, LOCK_UN);
-        } finally {
-            fclose($handle);
-        }
+            try {
+                $json = stream_get_contents($handle);
+            } finally {
+                fclose($handle);
+            }
 
-        if ($json === false || $json === '') {
-            throw new VoteNotFoundException('Wahl nicht lesbar.');
-        }
+            if (!\is_string($json) || $json === '') {
+                throw new VoteNotFoundException('Wahl nicht lesbar.');
+            }
 
-        /** @var array<string, mixed>|null $data */
-        $data = json_decode($json, true);
+            /** @var array<string, mixed>|null $data */
+            $data = json_decode($json, true);
 
-        if (!\is_array($data)) {
-            throw new VoteNotFoundException('Wahl nicht lesbar.');
-        }
+            if (!\is_array($data)) {
+                throw new VoteNotFoundException('Wahl nicht lesbar.');
+            }
 
-        $vote = Vote::fromArray($data);
+            $vote = Vote::fromArray($data);
 
-        if (!$vote->pin->equals($pin)) {
-            throw new VoteNotFoundException('Wahl nicht lesbar.');
-        }
+            if (!$vote->pin->equals($pin)) {
+                throw new VoteNotFoundException('Wahl nicht lesbar.');
+            }
+
+            return $vote;
+        }, LOCK_SH);
 
         return $vote;
     }
@@ -83,21 +92,32 @@ final class VoteStore
      */
     public function create(Vote $vote): void
     {
-        $this->ensureDirectory();
-
         $path = $this->pathFor($vote->pin);
-        $handle = @fopen($path, 'xb');
 
-        if ($handle === false) {
-            throw new InvalidInputException('Dieser PIN ist bereits vergeben. Bitte die Seite neu laden.');
-        }
+        $this->withLock(function () use ($vote, $path): void {
+            if (is_file($path)) {
+                throw new InvalidInputException('Dieser PIN ist bereits vergeben. Bitte die Seite neu laden.');
+            }
 
-        try {
-            chmod($path, self::FILE_MODE);
-            fwrite($handle, self::encode($vote->toArray()));
-        } finally {
-            fclose($handle);
-        }
+            $handle = @fopen($path, 'xb');
+
+            // Any failure at this point is not a collision (that was checked
+            // above while holding the lock) but a storage problem.
+            if ($handle === false) {
+                throw new \RuntimeException('Wahldatei konnte nicht angelegt werden: ' . $path);
+            }
+
+            try {
+                chmod($path, self::FILE_MODE);
+
+                if (fwrite($handle, self::encode($vote->toArray())) === false) {
+                    @unlink($path);
+                    throw new \RuntimeException('Wahldatei konnte nicht geschrieben werden: ' . $path);
+                }
+            } finally {
+                fclose($handle);
+            }
+        });
     }
 
     /**
@@ -111,38 +131,121 @@ final class VoteStore
     public function update(Pin $pin, callable $mutator): void
     {
         $path = $this->pathFor($pin);
-        $handle = @fopen($path, 'r+b');
+
+        $this->withLock(function () use ($path, $mutator): void {
+            $handle = @fopen($path, 'rb');
+
+            if ($handle === false) {
+                throw new VoteNotFoundException('Wahl nicht gefunden.');
+            }
+
+            try {
+                $json = stream_get_contents($handle);
+                /** @var array<string, mixed>|null $data */
+                $data = \is_string($json) ? json_decode($json, true) : null;
+
+                if (!\is_array($data)) {
+                    throw new VoteNotFoundException('Wahl nicht lesbar.');
+                }
+
+                $current = Vote::fromArray($data);
+                $updated = $mutator($current);
+
+                if ($updated === null) {
+                    return;
+                }
+
+                // Write to a sibling temp file and rename it into place so readers
+                // never observe a half-written document. The lock lives on the
+                // sidecar file, so replacing the data file is safe.
+                $tempPath = $path . '.tmp.' . bin2hex(random_bytes(4));
+
+                if (file_put_contents($tempPath, self::encode($updated->toArray())) === false) {
+                    throw new \RuntimeException('Wahldatei konnte nicht geschrieben werden: ' . $tempPath);
+                }
+
+                chmod($tempPath, self::FILE_MODE);
+                rename($tempPath, $path);
+            } finally {
+                fclose($handle);
+            }
+        });
+    }
+
+    /**
+     * Lists the votes that purgeOlderThan() would delete, without deleting them.
+     *
+     * @return list<string> PINs of the purgeable votes
+     */
+    public function listPurgeable(int $days, ?int $now = null): array
+    {
+        return $this->withLock(
+            fn (): array => array_map(
+                static fn (string $path): string => basename($path, '.json'),
+                $this->findPurgeable($days, $now),
+            ),
+            LOCK_SH,
+        );
+    }
+
+    /**
+     * Deletes votes older than the given number of days.
+     *
+     * A vote's age is the mtime of its file, which is updated with every
+     * ballot, so a vote is deleted once nobody has voted on it (and it has
+     * not been created) for that long.
+     *
+     * @return list<string> PINs of the deleted votes
+     */
+    public function purgeOlderThan(int $days, ?int $now = null): array
+    {
+        return $this->withLock(function () use ($days, $now): array {
+            $deleted = [];
+
+            foreach ($this->findPurgeable($days, $now) as $path) {
+                $deleted[] = basename($path, '.json');
+                unlink($path);
+            }
+
+            return $deleted;
+        });
+    }
+
+    public function directory(): string
+    {
+        return $this->directory;
+    }
+
+    /**
+     * Runs an operation while holding the storage lock.
+     *
+     * The lock is a `.lock` sidecar file that is never renamed or deleted, so
+     * it serialises every writer and reader deterministically. It is a
+     * dotfile on purpose: the purge glob only matches `*.json`.
+     *
+     * @template T
+     * @param callable(): T $operation
+     * @return T
+     */
+    private function withLock(callable $operation, int $mode = LOCK_EX)
+    {
+        $this->ensureDirectory();
+
+        $lockPath = $this->directory . DIRECTORY_SEPARATOR . self::LOCK_FILE;
+        $handle = @fopen($lockPath, 'c');
 
         if ($handle === false) {
-            throw new VoteNotFoundException('Wahl nicht gefunden.');
+            throw new \RuntimeException('Speichersperre konnte nicht geöffnet werden: ' . $lockPath);
         }
 
         try {
-            if (!flock($handle, LOCK_EX)) {
-                throw new VoteNotFoundException('Wahl gesperrt.');
+            @chmod($lockPath, self::FILE_MODE);
+
+            if (!flock($handle, $mode)) {
+                throw new \RuntimeException('Speichersperre konnte nicht angefordert werden: ' . $lockPath);
             }
 
-            $json = stream_get_contents($handle);
-            /** @var array<string, mixed>|null $data */
-            $data = \is_string($json) ? json_decode($json, true) : null;
-
-            if (!\is_array($data)) {
-                throw new VoteNotFoundException('Wahl nicht lesbar.');
-            }
-
-            $current = Vote::fromArray($data);
-            $updated = $mutator($current);
-
-            if ($updated === null) {
-                return;
-            }
-
-            // Write to a sibling temp file and rename it into place so readers
-            // never observe a half-written document.
-            $tempPath = $path . '.tmp.' . bin2hex(random_bytes(4));
-            file_put_contents($tempPath, self::encode($updated->toArray()));
-            chmod($tempPath, self::FILE_MODE);
-            rename($tempPath, $path);
+            return $operation();
         } finally {
             flock($handle, LOCK_UN);
             fclose($handle);
@@ -150,18 +253,18 @@ final class VoteStore
     }
 
     /**
-     * Deletes votes whose newest ballot is older than the given number of days.
-     *
-     * Votes without any ballot are removed once the file itself is that old,
-     * so a vote that was never used does not linger forever either.
-     *
-     * @return list<string> PINs of the deleted votes
+     * @return list<string> paths of the purgeable vote files
      */
-    public function purgeOlderThan(int $days, ?int $now = null): array
+    private function findPurgeable(int $days, ?int $now): array
     {
-        $now ??= time();
-        $cutoff = $now - $days * 86400;
-        $deleted = [];
+        // A non-positive window would purge everything, including votes that
+        // were just created; refuse it instead.
+        if ($days < 1) {
+            return [];
+        }
+
+        $cutoff = ($now ?? time()) - $days * 86400;
+        $paths = [];
 
         foreach (glob($this->directory . '/*.json') ?: [] as $path) {
             $mtime = @filemtime($path);
@@ -170,17 +273,10 @@ final class VoteStore
                 continue;
             }
 
-            $pin = basename($path, '.json');
-            unlink($path);
-            $deleted[] = $pin;
+            $paths[] = $path;
         }
 
-        return $deleted;
-    }
-
-    public function directory(): string
-    {
-        return $this->directory;
+        return $paths;
     }
 
     private function pathFor(Pin $pin): string

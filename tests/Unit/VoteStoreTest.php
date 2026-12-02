@@ -34,8 +34,11 @@ final class VoteStoreTest extends TestCase
     #[\Override]
     protected function tearDown(): void
     {
-        foreach (glob($this->dir . '/*') ?: [] as $file) {
-            @unlink($file);
+        // Include dotfiles (.lock); is_file() skips '.' and '..'.
+        foreach (glob($this->dir . '/{*,.*}', GLOB_BRACE) ?: [] as $file) {
+            if (is_file($file)) {
+                @unlink($file);
+            }
         }
 
         if (is_dir($this->dir)) {
@@ -147,5 +150,43 @@ final class VoteStoreTest extends TestCase
 
         self::assertSame([], $this->store->purgeOlderThan(7, $now));
         self::assertFileExists($this->dir . '/0123.json');
+    }
+
+    public function testPurgeRefusesNonPositiveDayWindow(): void
+    {
+        $pin = Pin::fromRequest('0123');
+        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text));
+        touch($this->dir . '/0123.json', 0);
+
+        // A zero or negative window would purge everything at once.
+        self::assertSame([], $this->store->purgeOlderThan(0));
+        self::assertFileExists($this->dir . '/0123.json');
+    }
+
+    public function testPurgeLeavesLockFileAndTempFilesAlone(): void
+    {
+        $pin = Pin::fromRequest('0123');
+        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text));
+        touch($this->dir . '/0123.json', 0);
+
+        self::assertFileExists($this->dir . '/.lock');
+
+        $this->store->purgeOlderThan(7);
+
+        self::assertFileExists($this->dir . '/.lock', 'the purge glob must never match dotfiles');
+        self::assertFileDoesNotExist($this->dir . '/0123.json');
+    }
+
+    public function testListPurgeableReportsWithoutDeleting(): void
+    {
+        $pin = Pin::fromRequest('0123');
+        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text));
+        $path = $this->dir . '/0123.json';
+
+        touch($path, 1000);
+
+        self::assertSame(['0123'], $this->store->listPurgeable(7, 1000 + 8 * 86400));
+        self::assertFileExists($path, 'listPurgeable() must not delete');
+        self::assertSame([], $this->store->listPurgeable(7, 1000 + 6 * 86400));
     }
 }

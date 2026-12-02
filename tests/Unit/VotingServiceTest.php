@@ -35,8 +35,11 @@ final class VotingServiceTest extends TestCase
     #[\Override]
     protected function tearDown(): void
     {
-        foreach (glob($this->dir . '/*') ?: [] as $file) {
-            @unlink($file);
+        // Include dotfiles (.lock); is_file() skips '.' and '..'.
+        foreach (glob($this->dir . '/{*,.*}', GLOB_BRACE) ?: [] as $file) {
+            if (is_file($file)) {
+                @unlink($file);
+            }
         }
 
         if (is_dir($this->dir)) {
