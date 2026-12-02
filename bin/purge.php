@@ -3,35 +3,45 @@
 declare(strict_types=1);
 
 /**
- * Deletes votes whose last ballot is older than the retention period.
- *
- * The voting UI promises that ballots are stored anonymously for 7 days and
- * deleted afterwards; until now nothing implemented that. Run this from cron
- * once a day, e.g.:
+ * Deletes votes that have not been touched for longer than the retention
+ * period. The voting UI promises that ballots are stored anonymously for
+ * WAHL_RETENTION_DAYS (default 7) days and deleted afterwards. Run this from
+ * cron once a day, e.g.:
  *
  *     0 4 * * *  php /var/www/html/bin/purge.php
  *
- * The retention window is taken from `WAHL_RETENTION_DAYS` (default 7).
- * Pass `--dry-run` to list what would be deleted without deleting it.
+ * Pass `--dry-run` to list the votes that would be deleted, without
+ * deleting them.
  */
 
-use App\Application;
 use App\Config;
-use App\View\TemplateRenderer;
+use App\VoteStore;
 
 require_once \dirname(__DIR__) . '/vendor/autoload.php';
 
 $dryRun = \in_array('--dry-run', $argv ?? [], true);
 
 $config = Config::fromEnvironment(\dirname(__DIR__));
-$app = new Application($config, TemplateRenderer::create($config->templateDir, $config->twigCacheDir, $config->debug));
+
+// A plain maintenance job: templates and the keyed hasher are not needed and
+// creating them would generate a hash key even before the first vote exists.
+$store = new VoteStore($config->storageDir);
 
 if ($dryRun) {
-    echo 'DRY-RUN: pruning votes older than ' . $config->retentionDays . " days in {$config->storageDir}\n";
+    $pins = $store->listPurgeable($config->retentionDays);
+
+    echo "DRY-RUN: votes older than {$config->retentionDays} days in {$config->storageDir}\n";
+
+    if ($pins !== []) {
+        echo \sprintf("Would prune %d vote(s): %s\n", \count($pins), implode(', ', $pins));
+    } else {
+        echo "No votes to prune.\n";
+    }
+
     exit(0);
 }
 
-$deleted = $app->votes->purgeExpired($config->retentionDays);
+$deleted = $store->purgeOlderThan($config->retentionDays);
 
 if ($deleted === []) {
     echo "No votes to prune (retention: {$config->retentionDays} days).\n";

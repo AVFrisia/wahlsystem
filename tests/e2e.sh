@@ -102,4 +102,16 @@ HEADERS="$(curl -fsSI -b "${COOKIE_JAR}" "${BASE}/results.php?pin=${PIN}")"
 printf '%s' "${HEADERS}" | grep -qi '^cache-control: no-store' || fail "missing Cache-Control: no-store"
 printf '%s' "${HEADERS}" | grep -qi "^content-security-policy: .*base-uri 'none'" || fail "CSP missing base-uri"
 
+# 15. Purge --dry-run reports without deleting.
+DRY="$(WAHL_RETENTION_DAYS=7 php "${ROOT_DIR}/bin/purge.php" --dry-run)" || fail "purge dry run failed"
+printf '%s' "${DRY}" | grep -q 'DRY-RUN' || fail "unexpected dry run output: ${DRY}"
+[ -f "${STORAGE_DIR}/${PIN}.json" ] || fail "dry run deleted a vote"
+
+# 16. The real purge keeps fresh votes and leaves the lock and hash key alone.
+PURGE="$(WAHL_RETENTION_DAYS=7 php "${ROOT_DIR}/bin/purge.php")" || fail "purge run failed"
+printf '%s' "${PURGE}" | grep -qi 'no votes' || fail "unexpected purge output: ${PURGE}"
+[ -f "${STORAGE_DIR}/${PIN}.json" ] || fail "purge deleted a fresh vote"
+[ -f "${STORAGE_DIR}/.lock" ] || fail "purge deleted the storage lock"
+[ -f "${STORAGE_DIR}/.hash-key" ] || fail "purge deleted the hash key"
+
 echo "OK: end-to-end flow passed (pin ${PIN})"
