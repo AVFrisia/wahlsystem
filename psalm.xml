@@ -15,6 +15,7 @@
         <file name="index.php" />
         <file name="create-vote.php" />
         <file name="vote.php" />
+        <file name="vote-redirect.php" />
         <file name="results.php" />
         <file name="bin/purge.php" />
         <ignoreFiles>

@@ -46,3 +46,25 @@ jobs:
 
     - name: End-to-end test
       run: ./tests/e2e.sh
+
+  # The declared runtime floor (require.php >= 8.1) is only real if the app
+  # actually runs on it; dev tooling cannot (it needs a newer PHP), so this
+  # job installs runtime-only dependencies and runs the e2e suite on 8.1.
+  floor:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.1'
+        coverage: none
+
+    - name: Install runtime dependencies
+      run: composer install --prefer-dist --no-progress --no-dev
+
+    - name: End-to-end test on the oldest supported PHP
+      run: ./tests/e2e.sh

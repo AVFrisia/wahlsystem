@@ -1,4 +1,4 @@
-FROM composer:latest AS composer
+FROM composer:2 AS composer
 WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-scripts --no-interaction --prefer-dist

@@ -3,9 +3,8 @@ vendor/
 .git/
 .github/
 .gitignore
-docker-compose.yml
+AGENTS.md
 phpunit.xml
 psalm.xml
 tests/
 var/
-phpunit.xml.dist

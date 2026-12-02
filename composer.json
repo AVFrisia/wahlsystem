@@ -5,6 +5,9 @@
     "license": "GPL-3.0-only",
     "require": {
         "php": ">=8.1",
+        "ext-ctype": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*",
         "twig/twig": "^3.3",
         "uikit/uikit": "^3.7"
     },

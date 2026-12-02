@@ -1,6 +1,6 @@
 # wahlsystem
 
-[![Lint Code Base](https://github.com/AV-Frisia/wahlsystem/actions/workflows/linter.yml/badge.svg)](https://github.com/AV-Frisia/wahlsystem/actions/workflows/linter.yml) [![PHP Composer](https://github.com/AV-Frisia/wahlsystem/actions/workflows/php.yml/badge.svg)](https://github.com/AV-Frisia/wahlsystem/actions/workflows/php.yml) [![Docker Image CI](https://github.com/AV-Frisia/wahlsystem/actions/workflows/docker-image.yml/badge.svg)](https://github.com/AV-Frisia/wahlsystem/actions/workflows/docker-image.yml)
+[![PHP Composer](https://github.com/AV-Frisia/wahlsystem/actions/workflows/php.yml/badge.svg)](https://github.com/AV-Frisia/wahlsystem/actions/workflows/php.yml) [![Docker Image CI](https://github.com/AV-Frisia/wahlsystem/actions/workflows/docker-image.yml/badge.svg)](https://github.com/AV-Frisia/wahlsystem/actions/workflows/docker-image.yml)
 
 Anonymes, datenbankloses Stimmabgabesystem
 
@@ -12,7 +12,7 @@ Alternativ gibt es ein Container-Image:
 
 ```sh
 podman build -t wahlsystem .
-podman run -d -p 8080:80 -v wahl-daten:/tmp/wahlsystem wahlsystem
+podman run -d -p 8080:80 -v wahl-daten:/var/lib/wahlsystem wahlsystem
 ```
 
 ## Konfiguration
@@ -26,7 +26,7 @@ Alle Einstellungen kommen aus Umgebungsvariablen:
 | `WAHL_APP_ENV`        | `prod`                     | `dev` aktiviert Twig-Debug und `strict_variables`      |
 | `WAHL_SECURE_COOKIES` | `1`                        | `0` nur bei Testbetrieb über unverschlüsseltes HTTP    |
 | `WAHL_RETENTION_DAYS` | `7`                        | Aufbewahrungsfrist für Wahlen (siehe Löschung)         |
-| `WAHL_HASH_KEY`       | automatisch erzeugt        | Schlüssel zur Pseudonymisierung von IP und Session-ID  |
+| `WAHL_HASH_KEY`       | automatisch erzeugt        | Schlüssel zur Pseudonymisierung von IP und Session-ID (mindestens 32 Zeichen) |
 
 Verzeichnis für `WAHL_STORAGE_DIR` und `WAHL_TWIG_CACHE` müssen für den Webserver beschreibbar sein.
 
@@ -40,7 +40,7 @@ Die Wahlseite sagt zu, dass Stimmen sieben Tage anonym gespeichert und danach ge
 0 4 * * *  php /var/www/html/bin/purge.php
 ```
 
-`php bin/purge.php --dry-run` zeigt nur an, was gelöscht würde. Eine Wahl wird gelöscht, sobald ihre Datei (also die zuletzt abgegebene Stimme) älter als `WAHL_RETENTION_DAYS` ist.
+`php bin/purge.php --dry-run` listet die zu löschenden Wahlgänge, ohne sie zu löschen. Eine Wahl wird gelöscht, sobald ihre Datei (also die zuletzt abgegebene Stimme) älter als `WAHL_RETENTION_DAYS` ist.
 
 ## Entwicklung
 
@@ -48,14 +48,14 @@ Die Wahlseite sagt zu, dass Stimmen sieben Tage anonym gespeichert und danach ge
 composer install          # inkl. Entwicklungsabhängigkeiten (PHPUnit, Psalm)
 composer check            # statische Analyse + Unit-Tests
 ./tests/e2e.sh            # End-to-End-Test gegen den eingebauten PHP-Server
-php -S localhost:8000 -t . tests/e2e-router.php   # lokal ausprobieren
+WAHL_SECURE_COOKIES=0 php -S localhost:8000 -t . tests/e2e-router.php   # lokal ausprobieren
 ```
 
 ## Sicherheit
 
 ### HTTPS
 
-Es ist imperativ, dass HTTPS benutzt wird, damit Wahldaten sowie PINs nur zwischen Wähler und Server sichtbar sind. Session-Cookies werden mit `HttpOnly` und `SameSite=Lax` gesetzt; `Strict-Transport-Security` wird gesendet, sobald die Anfrage über HTTPS kommt.
+Es ist imperativ, dass HTTPS benutzt wird, damit Wahldaten sowie PINs nur zwischen Wähler und Server sichtbar sind. Session-Cookies werden mit `HttpOnly`, `SameSite=Lax` und – sobald `WAHL_SECURE_COOKIES=1` (Standard) gesetzt ist – mit `Secure` gesetzt; `Strict-Transport-Security` wird gesendet, sobald die Anfrage über HTTPS kommt oder `WAHL_SECURE_COOKIES=1` gesetzt ist (nützlich vor einem TLS-terminierenden Proxy). Alle Seiten senden `Cache-Control: no-store`, damit Wahldaten in keinem Zwischenspeicher landen.
 
 ### Härtung
 
@@ -63,7 +63,7 @@ PINs werden auf genau vier Ziffern geprüft, Formulare sind mit einem CSRF-Token
 
 ### Speicherung der Wahldateien
 
-Wahldateien werden im konfigurierten Speicherverzeichnis gespeichert. Unter Unixoiden Systemen wird die Datei auch mit `0600`-Berechtigungen versehen um vor Zugriff Anderer zu schützen.
+Wahldateien werden im konfigurierten Speicherverzeichnis gespeichert. Unter Unixoiden Systemen wird die Datei auch mit `0600`-Berechtigungen versehen um vor Zugriff Anderer zu schützen. Neben den Wahldateien liegen dort zwei Punktdateien: `.hash-key` (der Pseudonymisierungsschlüssel) und `.lock` (die Schreibsperre). Beide werden vom Aufräumen nicht berührt und dürfen nicht gelöscht werden; ohne `.hash-key` lassen sich bereits abgegebene Stimmen keiner Session mehr zuordnen.
 
 ### Anonymisierung personenbezogener Daten
 
