@@ -20,6 +20,7 @@ $app->handle(static function () use ($app): void {
             Pin::fromRequest(Request::post('pin')),
             Request::post('description'),
             VoteType::fromRequest(Request::post('type')),
+            $app->config->retentionDays,
         );
 
         Response::redirect('/vote.php?pin=' . $vote->pin->value);

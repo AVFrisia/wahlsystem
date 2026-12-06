@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 /**
  * Deletes votes that have not been touched for longer than the retention
- * period. The voting UI promises that ballots are stored anonymously for
- * WAHL_RETENTION_DAYS (default 7) days and deleted afterwards. Run this from
- * cron once a day, e.g.:
- *
- *     0 4 * * *  php /var/www/html/bin/purge.php
+ * window. This is an optional maintenance tool: the normal lifecycle is
+ * recycling (a PIN older than WAHL_RETENTION_DAYS, default 7 days, is handed
+ * to the next vote that requests it), so nothing needs to run on a schedule.
  *
  * Pass `--dry-run` to list the votes that would be deleted, without
  * deleting them.

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit;
 
-use App\Exception\InvalidInputException;
 use App\Exception\VoteNotFoundException;
 use App\Pin;
 use App\VoteStore;
@@ -49,7 +48,7 @@ final class VoteStoreTest extends TestCase
     public function testCreateWritesRoundedJsonWithRestrictivePermissions(): void
     {
         $vote = new \App\Vote(Pin::fromRequest('0123'), 'Test', \App\VoteType::Binary);
-        $this->store->create($vote);
+        $this->store->create($vote, 7);
 
         $path = $this->dir . '/0123.json';
 
@@ -61,13 +60,54 @@ final class VoteStoreTest extends TestCase
         );
     }
 
-    public function testCreateRefusesExistingPin(): void
+    public function testCreateRegeneratesPinOnRecentCollision(): void
     {
-        $vote = new \App\Vote(Pin::fromRequest('0123'), 'Test', \App\VoteType::Binary);
-        $this->store->create($vote);
+        $pin = Pin::fromRequest('0123');
+        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Binary), 7);
 
-        $this->expectException(InvalidInputException::class);
-        $this->store->create($vote);
+        $recycled = $this->store->create(new \App\Vote($pin, 'Zweiter', \App\VoteType::Grade), 7);
+
+        self::assertMatchesRegularExpression('/^\d{4}$/', $recycled->pin->value);
+        self::assertNotSame('0123', $recycled->pin->value);
+        self::assertFileExists($this->dir . '/' . $recycled->pin->value . '.json');
+        // The live vote keeps its file untouched.
+        self::assertSame('Test', $this->store->load($pin)->description);
+    }
+
+    public function testCreateOverwritesStaleVote(): void
+    {
+        $pin = Pin::fromRequest('0123');
+        $this->store->create(new \App\Vote($pin, 'Alt', \App\VoteType::Text), 7);
+        $this->store->update($pin, static fn (\App\Vote $vote) => $vote->withBallot(new \App\Ballot(100, 'hash', 'session-a', 2)));
+
+        $now = 1_000_000;
+        $path = $this->dir . '/0123.json';
+        // Simulate a vote whose last write happened eight days ago.
+        touch($path, $now - 8 * 86400);
+
+        $recycled = $this->store->create(new \App\Vote($pin, 'Neu', \App\VoteType::Grade), 7, $now);
+
+        self::assertSame('0123', $recycled->pin->value);
+        $stored = $this->store->load($pin);
+        self::assertSame('Neu', $stored->description);
+        self::assertSame(\App\VoteType::Grade, $stored->type);
+        self::assertCount(0, $stored->ballots, 'the stale vote is replaced, not appended to');
+        self::assertSame('0600', self::fileMode($path));
+    }
+
+    public function testCreateTreatsWindowBoundaryAsLive(): void
+    {
+        $pin = Pin::fromRequest('0123');
+        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text), 7);
+
+        $now = 1_000_000;
+        touch($this->dir . '/0123.json', $now - 7 * 86400);
+
+        // Exactly at the cutoff the vote still counts as live.
+        $recycled = $this->store->create(new \App\Vote($pin, 'Zweiter', \App\VoteType::Grade), 7, $now);
+
+        self::assertNotSame('0123', $recycled->pin->value);
+        self::assertSame('Test', $this->store->load($pin)->description);
     }
 
     public function testLoadOfUnknownPinThrows(): void
@@ -100,7 +140,7 @@ final class VoteStoreTest extends TestCase
     public function testUpdateAppendsAndKeepsHistory(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Grade));
+        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Grade), 7);
 
         $this->store->update($pin, static fn (\App\Vote $vote) => $vote->withBallot(new \App\Ballot(100, 'hash', 'session-a', 2)));
         $this->store->update($pin, static fn (\App\Vote $vote) => $vote->withBallot(new \App\Ballot(200, 'hash', 'session-b', 4)));
@@ -114,7 +154,7 @@ final class VoteStoreTest extends TestCase
     public function testUpdateWithNullMutatorLeavesFileUntouched(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text));
+        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text), 7);
 
         $this->store->update($pin, static fn () => null);
 
@@ -131,7 +171,7 @@ final class VoteStoreTest extends TestCase
     public function testPurgeRemovesOnlyOldVotes(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text));
+        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text), 7);
 
         $now = 1_000_000;
         // Simulate a file that has not been touched for nine days.
@@ -144,7 +184,7 @@ final class VoteStoreTest extends TestCase
     public function testPurgeKeepsRecentVotes(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text));
+        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text), 7);
 
         $now = time();
 
@@ -155,7 +195,7 @@ final class VoteStoreTest extends TestCase
     public function testPurgeRefusesNonPositiveDayWindow(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text));
+        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text), 7);
         touch($this->dir . '/0123.json', 0);
 
         // A zero or negative window would purge everything at once.
@@ -166,7 +206,7 @@ final class VoteStoreTest extends TestCase
     public function testPurgeLeavesLockFileAndTempFilesAlone(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text));
+        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text), 7);
         touch($this->dir . '/0123.json', 0);
 
         self::assertFileExists($this->dir . '/.lock');
@@ -180,7 +220,7 @@ final class VoteStoreTest extends TestCase
     public function testListPurgeableReportsWithoutDeleting(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text));
+        $this->store->create(new \App\Vote($pin, 'Test', \App\VoteType::Text), 7);
         $path = $this->dir . '/0123.json';
 
         touch($path, 1000);
