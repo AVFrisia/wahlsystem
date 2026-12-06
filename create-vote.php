@@ -1,18 +1,33 @@
 <?php
 
-require_once __DIR__ . '/vendor/autoload.php';
-require "util.php";
+declare(strict_types=1);
 
-// If we have inital data, create the file and redirect to the voting page
-if (isset($_POST['type'])) {
-    initialize_vote($_POST['pin'], $_POST['description'], $_POST['type']);
-    header('Location: /vote.php?pin=' . $_POST["pin"]);
-    exit();
-}
+use App\Http\Csrf;
+use App\Http\Request;
+use App\Http\Response;
+use App\Pin;
+use App\VoteType;
 
-$loader = new \Twig\Loader\FilesystemLoader('templates');
-$twig = new \Twig\Environment($loader, ['cache' => '.cache']);
+require_once __DIR__ . '/bootstrap.php';
 
-echo $twig->render('create-vote.html', ['pin' => pin()]);
+/** @var App\Application $app */
 
-?>
+$app->handle(static function () use ($app): void {
+    if (Request::isPost()) {
+        Csrf::assertValid(Request::post('csrf'));
+
+        $vote = $app->votes->createVote(
+            Pin::fromRequest(Request::post('pin')),
+            Request::post('description'),
+            VoteType::fromRequest(Request::post('type')),
+        );
+
+        Response::redirect('/vote.php?pin=' . $vote->pin->value);
+    }
+
+    $app->render('create-vote.html', [
+        'pin' => Pin::generate()->value,
+        'types' => VoteType::cases(),
+        'csrf' => Csrf::token(),
+    ]);
+});

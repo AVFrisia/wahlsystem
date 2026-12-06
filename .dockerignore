@@ -1,0 +1,10 @@
+vendor/
+.cache/
+.git/
+.github/
+.gitignore
+AGENTS.md
+phpunit.xml
+psalm.xml
+tests/
+var/
