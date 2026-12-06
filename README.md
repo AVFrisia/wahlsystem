@@ -42,6 +42,14 @@ Die Wahlseite sagt zu, dass Stimmen sieben Tage anonym gespeichert und danach ge
 
 `php bin/purge.php --dry-run` listet die zu löschenden Wahlgänge, ohne sie zu löschen. Eine Wahl wird gelöscht, sobald ihre Datei (also die zuletzt abgegebene Stimme) älter als `WAHL_RETENTION_DAYS` ist.
 
+## Deployment
+
+Beim Push auf `main` läuft zunächst die CI (`.github/workflows/php.yml`); ist sie grün, überträgt `.github/workflows/deploy.yml` die Anwendung per `rsync` über SSH auf den Webserver und prüft sie anschließend mit einem kompletten Wahlgang (`tests/deploy-smoke.sh`: Anlegen, Abstimmen, Ergebnis). Die Wahldatei des Testdurchlaufs wird danach über SSH wieder gelöscht.
+
+Benötigt werden das GitHub-Secret `DEPLOY_SSH_KEY` (privater Schlüssel eines eigenen Deploy-Zugangs) sowie `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PORT`, `DEPLOY_PATH` und `DEPLOY_URL` in der Workflow-Datei. Auf dem Server selbst ist nichts vorzubereiten: PHP 8.1 oder neuer und HTTPS genügen. Bestehende `.htaccess`-Dateien und `.well-known/acme-challenge/` bleiben vom Deployment unangetastet.
+
+Stimmen landen im systemweiten Temp-Verzeichnis (`<tmp>/wahlsystem`), also außerhalb des synchronisierten Verzeichnisses – Deployments löschen sie nicht. Leert der Hoster das Temp-Verzeichnis jedoch, gehen laufende Wahlgänge verloren und `.hash-key` wird neu erzeugt; doppelte Stimmabgaben wären danach nicht mehr erkennbar. In dem Fall dauerhaft `WAHL_STORAGE_DIR` setzen (z. B. per `SetEnv` in der Apache-Konfiguration) und für die Löschung alter Wahlgänge den oben beschriebenen Cron einrichten.
+
 ## Entwicklung
 
 ```sh

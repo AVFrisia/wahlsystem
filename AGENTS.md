@@ -20,7 +20,7 @@ composer psalm        # Psalm only
 ./tests/e2e.sh        # full create -> vote -> results flow, isolated temp dirs
 WAHL_SECURE_COOKIES=0 php -S localhost:8000 -t . tests/e2e-router.php   # manual local run
 ```
-CI (`.github/workflows/php.yml`) runs `composer validate --strict`, install, Psalm, PHPUnit and `tests/e2e.sh` on the newest PHP, plus a `floor` job that installs `--no-dev` on PHP 8.1 and runs `tests/e2e.sh` there.
+CI (`.github/workflows/php.yml`) runs `composer validate --strict`, install, Psalm, PHPUnit and `tests/e2e.sh` on the newest PHP, plus a `floor` job that installs `--no-dev` on PHP 8.1 and runs `tests/e2e.sh` there. After CI succeeds on `main`, `.github/workflows/deploy.yml` rsyncs the tree to shared hosting (`--delete` with excludes; `tests/`, `.cache/`, `var/`, `.htaccess` and `.well-known/acme-challenge/` never reach the server) and runs `tests/deploy-smoke.sh` against the live site.
 
 ## Invariants (do not break)
 - **On-disk format is the API**: `<pin>.json` with `pin`, `description`, `type`, `votes[]` where each ballot has `time`, `ip` (keyed hash of the client address), `session-id` (keyed hash of the PHP session id), `contents`. Old vote files must keep loading; `contents` is a number/`true`/`false`/`null`/string depending on `type`.
