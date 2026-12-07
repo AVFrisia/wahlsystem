@@ -81,16 +81,6 @@ final class VotingService
     }
 
     /**
-     * Deletes votes whose last ballot is older than the retention period.
-     *
-     * @return list<string>
-     */
-    public function purgeExpired(int $retentionDays, ?int $now = null): array
-    {
-        return $this->store->purgeOlderThan($retentionDays, $now);
-    }
-
-    /**
      * @throws InvalidInputException
      */
     private function cleanDescription(mixed $raw): string

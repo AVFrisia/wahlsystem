@@ -160,15 +160,6 @@ final class VotingServiceTest extends TestCase
         $this->service->get(Pin::fromRequest('0123'));
     }
 
-    public function testPurgeExpiredDelegatesToStore(): void
-    {
-        $pin = Pin::fromRequest('0123');
-        $this->service->createVote($pin, 'Wahl', VoteType::Text, 7);
-        touch($this->dir . '/0123.json', time() - 8 * 86400);
-
-        self::assertSame(['0123'], $this->service->purgeExpired(7));
-    }
-
     public function testBinaryResultsIgnoreAbstentions(): void
     {
         $pin = Pin::fromRequest('0123');

@@ -226,45 +226,6 @@ final class VoteStore
         });
     }
 
-    /**
-     * Lists the votes that purgeOlderThan() would delete, without deleting them.
-     *
-     * @return list<string> PINs of the purgeable votes
-     */
-    public function listPurgeable(int $days, ?int $now = null): array
-    {
-        return $this->withLock(
-            fn (): array => array_map(
-                static fn (string $path): string => basename($path, '.json'),
-                $this->findPurgeable($days, $now),
-            ),
-            LOCK_SH,
-        );
-    }
-
-    /**
-     * Deletes votes older than the given number of days.
-     *
-     * A vote's age is the mtime of its file, which is updated with every
-     * ballot, so a vote is deleted once nobody has voted on it (and it has
-     * not been created) for that long.
-     *
-     * @return list<string> PINs of the deleted votes
-     */
-    public function purgeOlderThan(int $days, ?int $now = null): array
-    {
-        return $this->withLock(function () use ($days, $now): array {
-            $deleted = [];
-
-            foreach ($this->findPurgeable($days, $now) as $path) {
-                $deleted[] = basename($path, '.json');
-                unlink($path);
-            }
-
-            return $deleted;
-        });
-    }
-
     public function directory(): string
     {
         return $this->directory;
@@ -275,7 +236,7 @@ final class VoteStore
      *
      * The lock is a `.lock` sidecar file that is never renamed or deleted, so
      * it serialises every writer and reader deterministically. It is a
-     * dotfile on purpose: the purge glob only matches `*.json`.
+     * dotfile so it can never be mistaken for a vote file.
      *
      * @template T
      * @param callable(): T $operation
@@ -304,33 +265,6 @@ final class VoteStore
             flock($handle, LOCK_UN);
             fclose($handle);
         }
-    }
-
-    /**
-     * @return list<string> paths of the purgeable vote files
-     */
-    private function findPurgeable(int $days, ?int $now): array
-    {
-        // A non-positive window would purge everything, including votes that
-        // were just created; refuse it instead.
-        if ($days < 1) {
-            return [];
-        }
-
-        $cutoff = ($now ?? time()) - $days * 86400;
-        $paths = [];
-
-        foreach (glob($this->directory . '/*.json') ?: [] as $path) {
-            $mtime = @filemtime($path);
-
-            if ($mtime === false || $mtime >= $cutoff) {
-                continue;
-            }
-
-            $paths[] = $path;
-        }
-
-        return $paths;
     }
 
     private function pathFor(Pin $pin): string

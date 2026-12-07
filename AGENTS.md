@@ -8,7 +8,6 @@ Anonymous, database-less voting system: plain PHP 8.1+ with Twig 3 and UIkit, Co
 - `index.php`, `create-vote.php`, `vote.php`, `results.php`, `vote-redirect.php` – thin controllers: parse request → `VotingService` → render or redirect. Business logic does **not** belong here.
 - `src/` – PSR-4 `App\`: `Pin` (four digits, the only thing allowed near a file path), `VoteType` (enum, also does ballot parsing), `Vote`/`Ballot`/`VoteResults`, `VoteStore` (file I/O + locking), `VotingService` (use cases), `Hasher` (keyed pseudonymisation of IP/session), `Config` (env vars), `Http\*`, `View\TemplateRenderer`, `Exception\*` — `InvalidInputException` → 400 and `VoteNotFoundException` → 404 are the only expected failures (mapped in `Application::handle`); anything else becomes a 500.
 - `templates/` – Twig; `base.html` loads UIkit from `/vendor/uikit/...`. No inline scripts or `javascript:` URLs — the CSP forbids them; site JS lives in `js/` as static files.
-- `bin/purge.php` – optional manual cleanup deleting votes older than `WAHL_RETENTION_DAYS`; the normal lifecycle is PIN recycling (see invariants), nothing runs on a schedule.
 - `tests/` – `tests/Unit` (PHPUnit), `tests/Integration` (multi-process `VoteStore` race regression via `proc_open`), `tests/e2e.sh` (curl flow against `php -S` via `tests/e2e-router.php`), `tests/deploy-smoke.sh` (the same flow against any live base URL; the deploy workflow runs it after rsync).
 
 ## Commands
@@ -29,7 +28,7 @@ CI (`.github/workflows/php.yml`) runs `composer validate --strict`, install, Psa
 - Vote types are exactly `grade` (1–5), `binary` (`1`, `0`, `NULL` = abstention), `text` (≤500 chars).
 - **PIN recycling**: `VoteStore::create` decides inside the storage lock — a collision with a vote modified within the `WAHL_RETENTION_DAYS` window regenerates the PIN and re-checks; a collision with an older vote atomically overwrites the file. Never implement check-then-create across lock boundaries. There is deliberately no deletion promise in the UI.
 - One ballot per PHP session, enforced inside the storage lock.
-- **Every store access goes through `VoteStore`**, which serialises all readers and writers on a `.lock` sidecar in the storage dir (a dotfile — the purge glob only matches `*.json`, keep it that way); ballot writes are temp file + `rename()` + `chmod 0600`. Never `flock()` the data file itself: `rename()` swaps the inode out from under that lock and voters lose ballots (`tests/Integration` reproduces this).
+- **Every store access goes through `VoteStore`**, which serialises all readers and writers on a `.lock` sidecar in the storage dir (a dotfile so it can never be mistaken for a vote file — keep it that way); ballot writes are temp file + `rename()` + `chmod 0600`. Never `flock()` the data file itself: `rename()` swaps the inode out from under that lock and voters lose ballots (`tests/Integration` reproduces this).
 - All POSTs require the CSRF token (`App\Http\Csrf`); PINs always go through `App\Pin::fromRequest()`. Unexpected exceptions must never escape `Application::handle()` — render the 500 page and `error_log()`. Every page sends `Cache-Control: no-store`; the session cookie gets `Secure` when `WAHL_SECURE_COOKIES=1`.
 
 ## Gotchas

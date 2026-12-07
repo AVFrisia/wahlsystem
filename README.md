@@ -34,7 +34,7 @@ Wird `WAHL_HASH_KEY` nicht gesetzt, erzeugt die Anwendung einmalig eine zufälli
 
 ## Recyceln alter Wahlgänge
 
-Ein PIN bleibt `WAHL_RETENTION_DAYS` (Standard: 7) Tage nach der letzten Nutzung reserviert. Anschließend kann ein neuer Wahlgang denselben PIN übernehmen: Kollidiert das Anlegen mit einem Wahlgang innerhalb der Frist, erhält der Ersteller automatisch einen anderen PIN; ist der alte Wahlgang älter, wird seine Datei beim Anlegen überschrieben. `bin/purge.php` kann ältere Wahlgänge zusätzlich von Hand entfernen (`--dry-run` listet sie vorher auf).
+Ein PIN bleibt `WAHL_RETENTION_DAYS` (Standard: 7) Tage nach der letzten Nutzung reserviert. Anschließend kann ein neuer Wahlgang denselben PIN übernehmen: Kollidiert das Anlegen mit einem Wahlgang innerhalb der Frist, erhält der Ersteller automatisch einen anderen PIN; ist der alte Wahlgang älter, wird seine Datei beim Anlegen überschrieben.
 
 ## Deployment
 
@@ -108,4 +108,4 @@ Das Format bleibt gegenüber früheren Versionen lesbar, bestehende Wahldateien 
 
 ### Hinweis zu älteren Wahldateien
 
-Wahldateien aus Versionen vor dieser Umstellung enthalten in `session-id` die **Klartext-Session-ID** (und in `ip` einen ungesalzenen SHA-1 der Adresse, der sich zurückrechnen lässt). Diese Dateien werden nicht automatisch migriert, da sich die Klartext-Session-ID nicht rekonstruieren lässt. Sie unterliegen aber derselben Aufbewahrungsfrist und werden von `bin/purge.php` nach spätestens `WAHL_RETENTION_DAYS` gelöscht; bis dahin sollte das Speicherverzeichnis entsprechend geschützt sein.
+Wahldateien aus Versionen vor dieser Umstellung enthalten in `session-id` die **Klartext-Session-ID** (und in `ip` einen ungesalzenen SHA-1 der Adresse, der sich zurückrechnen lässt). Diese Dateien werden nicht automatisch migriert, da sich die Klartext-Session-ID nicht rekonstruieren lässt. Es gibt auch keine automatische Löschung mehr: Spätestens wenn ihr PIN nach Ablauf der Aufbewahrungsfrist wiederverwendet wird, überschreibt ein neuer Wahlgang die Datei; nicht wiederverwendete Dateien bleiben bestehen und sollten bei Bedarf von Hand entfernt werden. Bis dahin sollte das Speicherverzeichnis entsprechend geschützt sein.
