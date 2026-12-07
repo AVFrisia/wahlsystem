@@ -3,3 +3,5 @@ composer.phar
 /vendor/
 /var/
 .phpunit.cache/
+# Written at deploy/image-build time from git; not part of the checkout.
+/version

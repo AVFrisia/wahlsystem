@@ -4,6 +4,11 @@ COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-scripts --no-interaction --prefer-dist
 COPY . .
 
+# The build context has no .git (see .dockerignore), so the commit stamp for
+# the footer (App\Version) comes in as a build argument instead.
+ARG WAHL_VERSION=unbekannt
+RUN printf '%s\n' "$WAHL_VERSION" > version
+
 FROM php:8-apache
 COPY --from=composer /app /var/www/html
 

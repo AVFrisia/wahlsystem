@@ -15,4 +15,6 @@ jobs:
     steps:
     - uses: actions/checkout@v7
     - name: Build the Docker image
-      run: docker build . --file Dockerfile --tag wahlsystem:ci
+      run: >-
+        docker build . --file Dockerfile --tag wahlsystem:ci
+        --build-arg WAHL_VERSION="$(git log -1 --date=format:'%d.%m.%Y' --format='%cd (%h)')"
