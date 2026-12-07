@@ -35,7 +35,7 @@ jobs:
       DEPLOY_URL: "https://wahl.avfrisia.de"           # used by the smoke test
     steps:
       - name: Check out the commit CI validated
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
