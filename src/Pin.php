@@ -22,6 +22,10 @@ final class Pin
     }
 
     /**
+     * Digits-only after the check, and rebuilt from its numeric value, so
+     * nothing request-borne survives into a file path: the validated cast
+     * IS the sanitizer.
+     *
      * @throws InvalidInputException
      */
     public static function fromRequest(mixed $raw): self
@@ -30,7 +34,8 @@ final class Pin
             throw new InvalidInputException('Der PIN muss aus vier Ziffern bestehen.');
         }
 
-        return new self($raw);
+        // Always canonical: the 4-digit string of the checked number.
+        return new self(\sprintf('%04d', (int) $raw));
     }
 
     public static function generate(): self
