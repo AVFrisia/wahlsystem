@@ -25,22 +25,16 @@ Alle Einstellungen kommen aus Umgebungsvariablen:
 | `WAHL_TWIG_CACHE`     | `<projekt>/.cache/twig`    | Kompilierte Twig-Templates                             |
 | `WAHL_APP_ENV`        | `prod`                     | `dev` aktiviert Twig-Debug und `strict_variables`      |
 | `WAHL_SECURE_COOKIES` | `1`                        | `0` nur bei Testbetrieb über unverschlüsseltes HTTP    |
-| `WAHL_RETENTION_DAYS` | `7`                        | Aufbewahrungsfrist für Wahlen (siehe Löschung)         |
+| `WAHL_RETENTION_DAYS` | `7`                        | Frist, nach der ein PIN wieder vergeben wird (siehe Recyceln) |
 | `WAHL_HASH_KEY`       | automatisch erzeugt        | Schlüssel zur Pseudonymisierung von IP und Session-ID (mindestens 32 Zeichen) |
 
 Verzeichnis für `WAHL_STORAGE_DIR` und `WAHL_TWIG_CACHE` müssen für den Webserver beschreibbar sein.
 
 Wird `WAHL_HASH_KEY` nicht gesetzt, erzeugt die Anwendung einmalig eine zufällige Schlüsseldatei `<WAHL_STORAGE_DIR>/.hash-key` (Modus `0600`). Diese Datei sollte gesichert werden, aber nie ins Repository gelangen; wird sie gelöscht, ändern sich alle Hashes, und bereits abgegebene Stimmen lassen sich keiner Session mehr zuordnen.
 
-## Löschung alter Wahlen
+## Recyceln alter Wahlgänge
 
-Die Wahlseite sagt zu, dass Stimmen sieben Tage anonym gespeichert und danach gelöscht werden. Das erledigt `bin/purge.php`, das einmal täglich per Cron laufen sollte:
-
-```cron
-0 4 * * *  php /var/www/html/bin/purge.php
-```
-
-`php bin/purge.php --dry-run` listet die zu löschenden Wahlgänge, ohne sie zu löschen. Eine Wahl wird gelöscht, sobald ihre Datei (also die zuletzt abgegebene Stimme) älter als `WAHL_RETENTION_DAYS` ist.
+Ein PIN bleibt `WAHL_RETENTION_DAYS` (Standard: 7) Tage nach der letzten Nutzung reserviert. Anschließend kann ein neuer Wahlgang denselben PIN übernehmen: Kollidiert das Anlegen mit einem Wahlgang innerhalb der Frist, erhält der Ersteller automatisch einen anderen PIN; ist der alte Wahlgang älter, wird seine Datei beim Anlegen überschrieben.
 
 ## Deployment
 
@@ -48,7 +42,7 @@ Beim Push auf `main` läuft zunächst die CI (`.github/workflows/php.yml`); ist 
 
 Benötigt werden das GitHub-Secret `DEPLOY_SSH_KEY` (privater Schlüssel eines eigenen Deploy-Zugangs) sowie `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PORT`, `DEPLOY_PATH` und `DEPLOY_URL` in der Workflow-Datei. Auf dem Server selbst ist nichts vorzubereiten: PHP 8.1 oder neuer und HTTPS genügen. Bestehende `.htaccess`-Dateien und `.well-known/acme-challenge/` bleiben vom Deployment unangetastet.
 
-Stimmen landen im systemweiten Temp-Verzeichnis (`<tmp>/wahlsystem`), also außerhalb des synchronisierten Verzeichnisses – Deployments löschen sie nicht. Leert der Hoster das Temp-Verzeichnis jedoch, gehen laufende Wahlgänge verloren und `.hash-key` wird neu erzeugt; doppelte Stimmabgaben wären danach nicht mehr erkennbar. In dem Fall dauerhaft `WAHL_STORAGE_DIR` setzen (z. B. per `SetEnv` in der Apache-Konfiguration) und für die Löschung alter Wahlgänge den oben beschriebenen Cron einrichten.
+Stimmen landen im systemweiten Temp-Verzeichnis (`<tmp>/wahlsystem`), also außerhalb des synchronisierten Verzeichnisses – Deployments löschen sie nicht. Leert der Hoster das Temp-Verzeichnis jedoch, gehen laufende Wahlgänge verloren und `.hash-key` wird neu erzeugt; doppelte Stimmabgaben wären danach nicht mehr erkennbar. In dem Fall dauerhaft `WAHL_STORAGE_DIR` setzen (z. B. per `SetEnv` in der Apache-Konfiguration).
 
 ## Entwicklung
 
@@ -114,4 +108,4 @@ Das Format bleibt gegenüber früheren Versionen lesbar, bestehende Wahldateien 
 
 ### Hinweis zu älteren Wahldateien
 
-Wahldateien aus Versionen vor dieser Umstellung enthalten in `session-id` die **Klartext-Session-ID** (und in `ip` einen ungesalzenen SHA-1 der Adresse, der sich zurückrechnen lässt). Diese Dateien werden nicht automatisch migriert, da sich die Klartext-Session-ID nicht rekonstruieren lässt. Sie unterliegen aber derselben Aufbewahrungsfrist und werden von `bin/purge.php` nach spätestens `WAHL_RETENTION_DAYS` gelöscht; bis dahin sollte das Speicherverzeichnis entsprechend geschützt sein.
+Wahldateien aus Versionen vor dieser Umstellung enthalten in `session-id` die **Klartext-Session-ID** (und in `ip` einen ungesalzenen SHA-1 der Adresse, der sich zurückrechnen lässt). Diese Dateien werden nicht automatisch migriert, da sich die Klartext-Session-ID nicht rekonstruieren lässt. Es gibt auch keine automatische Löschung mehr: Spätestens wenn ihr PIN nach Ablauf der Aufbewahrungsfrist wiederverwendet wird, überschreibt ein neuer Wahlgang die Datei; nicht wiederverwendete Dateien bleiben bestehen und sollten bei Bedarf von Hand entfernt werden. Bis dahin sollte das Speicherverzeichnis entsprechend geschützt sein.

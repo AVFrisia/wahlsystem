@@ -33,6 +33,5 @@ $app->handle(static function () use ($app): void {
         'votedata' => $vote->toArray(),
         'results' => VoteResults::fromVote($vote),
         'csrf' => Csrf::token(),
-        'retentionDays' => $app->config->retentionDays,
     ]);
 });

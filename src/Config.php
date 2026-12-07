@@ -14,7 +14,7 @@ namespace App;
  * | `WAHL_TWIG_CACHE`     | `<project>/.cache/twig`        | compiled Twig templates                  |
  * | `WAHL_APP_ENV`        | `prod`                         | `dev` enables Twig debug + strict vars   |
  * | `WAHL_SECURE_COOKIES` | `1`                            | set to `0` only when serving plain HTTP  |
- * | `WAHL_RETENTION_DAYS` | `7`                            | votes are purged after this many days    |
+ * | `WAHL_RETENTION_DAYS` | `7`                            | PINs stay reserved this long, then get recycled |
  * | `WAHL_HASH_KEY`       | generated in storage dir       | secret used to pseudonymise IP + session |
  */
 final class Config

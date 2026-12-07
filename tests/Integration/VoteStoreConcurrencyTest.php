@@ -60,7 +60,7 @@ final class VoteStoreConcurrencyTest extends TestCase
 
         $pin = Pin::fromRequest('0123');
         $store = new VoteStore($this->dir);
-        $store->create(new Vote($pin, 'Race', VoteType::Text));
+        $store->create(new Vote($pin, 'Race', VoteType::Text), 7);
 
         $processes = [];
         $allPipes = [];

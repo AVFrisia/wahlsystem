@@ -33,24 +33,21 @@ HEADERS="$(curl -fsS -D - -o /dev/null "${BASE}/")" || fail "home page headers"
 printf '%s' "${HEADERS}" | grep -qi '^cache-control: no-store' || fail "missing Cache-Control: no-store"
 printf '%s' "${HEADERS}" | grep -qi '^content-security-policy: .*base-uri' || fail "CSP missing base-uri"
 
-# 2. Create-vote form renders with a suggested PIN. A collision with an
-#    existing vote is refused with 400 (never overwritten), so retrying with
-#    the next suggestion is safe.
-STATUS=""
-for _ in 1 2 3 4 5; do
-  CREATE_HTML="$(curl -fsS -c "${COOKIE_JAR}" "${BASE}/create-vote.php")" \
-    || fail "create-vote form"
-  PIN="$(extract "${CREATE_HTML}" pin)"
-  CSRF="$(extract "${CREATE_HTML}" csrf)"
-  [[ "${PIN}" =~ ^[0-9]{4}$ ]] || fail "no pin in create form"
+# 2. Create-vote form renders with a suggested PIN.
+CREATE_HTML="$(curl -fsS -c "${COOKIE_JAR}" "${BASE}/create-vote.php")" \
+  || fail "create-vote form"
+FORM_PIN="$(extract "${CREATE_HTML}" pin)"
+CSRF="$(extract "${CREATE_HTML}" csrf)"
+[[ "${FORM_PIN}" =~ ^[0-9]{4}$ ]] || fail "no pin in create form"
 
-  STATUS="$(curl -sS -o /dev/null -w '%{http_code}' -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
-    -d "pin=${PIN}&description=CI%20Deploy-Smoke-Test&type=binary&csrf=${CSRF}" \
-    "${BASE}/create-vote.php")" || STATUS="000"
-  [ "${STATUS}" = "303" ] && break
-  echo "create returned ${STATUS} for pin ${PIN}, retrying with a new suggestion" >&2
-done
-[ "${STATUS}" = "303" ] || fail "could not create the test vote"
+# The store recycles stale PINs, so the created vote may carry a different PIN
+# than the form suggested: the redirect always points at the real one.
+RESULT="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "pin=${FORM_PIN}&description=CI%20Deploy-Smoke-Test&type=binary&csrf=${CSRF}" \
+  "${BASE}/create-vote.php")"
+[ "${RESULT%% *}" = "303" ] || fail "create vote returned ${RESULT}"
+PIN="$(printf '%s' "${RESULT}" | sed 's/.*pin=//')"
+[[ "${PIN}" =~ ^[0-9]{4}$ ]] || fail "create redirect did not carry a pin: ${RESULT}"
 
 # Export the PIN as early as possible so the workflow can clean up even if a
 # later step fails.

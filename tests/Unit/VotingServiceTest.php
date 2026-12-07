@@ -51,14 +51,14 @@ final class VotingServiceTest extends TestCase
     {
         $this->expectException(InvalidInputException::class);
 
-        $this->service->createVote(Pin::fromRequest('0123'), '   ', VoteType::Grade);
+        $this->service->createVote(Pin::fromRequest('0123'), '   ', VoteType::Grade, 7);
     }
 
     public function testCreateRejectsOverlongDescription(): void
     {
         $this->expectException(InvalidInputException::class);
 
-        $this->service->createVote(Pin::fromRequest('0123'), str_repeat('x', 121), VoteType::Grade);
+        $this->service->createVote(Pin::fromRequest('0123'), str_repeat('x', 121), VoteType::Grade, 7);
     }
 
     public function testCreateRejectsMalformedUtf8Description(): void
@@ -66,27 +66,40 @@ final class VotingServiceTest extends TestCase
         $this->expectException(InvalidInputException::class);
         $this->expectExceptionMessage('ungültige Zeichen');
 
-        $this->service->createVote(Pin::fromRequest('0123'), "Ung\xC3ltig", VoteType::Grade);
+        $this->service->createVote(Pin::fromRequest('0123'), "Ung\xC3ltig", VoteType::Grade, 7);
     }
 
     public function testCreateStripsControlCharacters(): void
     {
-        $vote = $this->service->createVote(Pin::fromRequest('0123'), "\x01Wahlgang\x7F", VoteType::Grade);
+        $vote = $this->service->createVote(Pin::fromRequest('0123'), "\x01Wahlgang\x7F", VoteType::Grade, 7);
 
         self::assertSame('Wahlgang', $vote->description);
+    }
+
+    public function testCreateVoteKeepsThePinOfALiveVoteAndDrawsANewOne(): void
+    {
+        $pin = Pin::fromRequest('0123');
+        $first = $this->service->createVote($pin, 'Erste', VoteType::Text, 7);
+        self::assertSame('0123', $first->pin->value);
+
+        // A live vote owns the PIN: the second creation gets a fresh one.
+        $second = $this->service->createVote($pin, 'Zweite', VoteType::Text, 7);
+
+        self::assertNotSame('0123', $second->pin->value);
+        self::assertSame('Erste', $this->service->get($pin)->description);
     }
 
     public function testCreateRejectsDescriptionMadeOfControlCharactersOnly(): void
     {
         $this->expectException(InvalidInputException::class);
 
-        $this->service->createVote(Pin::fromRequest('0123'), "\x01\x02", VoteType::Grade);
+        $this->service->createVote(Pin::fromRequest('0123'), "\x01\x02", VoteType::Grade, 7);
     }
 
     public function testTextBallotRejectsMalformedUtf8(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->service->createVote($pin, 'Wahl', VoteType::Text);
+        $this->service->createVote($pin, 'Wahl', VoteType::Text, 7);
 
         $this->expectException(InvalidInputException::class);
         $this->expectExceptionMessage('ungültige Zeichen');
@@ -97,7 +110,7 @@ final class VotingServiceTest extends TestCase
     public function testCastBallotStoresParsedValue(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->service->createVote($pin, 'Wahl', VoteType::Grade);
+        $this->service->createVote($pin, 'Wahl', VoteType::Grade, 7);
 
         $this->service->castBallot($pin, '4', 'session-1', '203.0.113.9', 1234);
 
@@ -114,7 +127,7 @@ final class VotingServiceTest extends TestCase
     public function testStoredFileContainsNoPlainIdentifier(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->service->createVote($pin, 'Wahl', VoteType::Binary);
+        $this->service->createVote($pin, 'Wahl', VoteType::Binary, 7);
         $this->service->castBallot($pin, '1', 'session-plain-42', '203.0.113.9');
 
         $raw = (string) file_get_contents($this->dir . '/0123.json');
@@ -126,7 +139,7 @@ final class VotingServiceTest extends TestCase
     public function testSecondBallotFromSameSessionIsRejected(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->service->createVote($pin, 'Wahl', VoteType::Binary);
+        $this->service->createVote($pin, 'Wahl', VoteType::Binary, 7);
         $this->service->castBallot($pin, '1', 'session-1', 'hash');
 
         $this->expectException(InvalidInputException::class);
@@ -147,19 +160,10 @@ final class VotingServiceTest extends TestCase
         $this->service->get(Pin::fromRequest('0123'));
     }
 
-    public function testPurgeExpiredDelegatesToStore(): void
-    {
-        $pin = Pin::fromRequest('0123');
-        $this->service->createVote($pin, 'Wahl', VoteType::Text);
-        touch($this->dir . '/0123.json', time() - 8 * 86400);
-
-        self::assertSame(['0123'], $this->service->purgeExpired(7));
-    }
-
     public function testBinaryResultsIgnoreAbstentions(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->service->createVote($pin, 'Wahl', VoteType::Binary);
+        $this->service->createVote($pin, 'Wahl', VoteType::Binary, 7);
         $this->service->castBallot($pin, '1', 'a', 'hash');
         $this->service->castBallot($pin, '1', 'b', 'hash');
         $this->service->castBallot($pin, '0', 'c', 'hash');
@@ -178,7 +182,7 @@ final class VotingServiceTest extends TestCase
     public function testBinaryTieIsReportedAsDraw(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->service->createVote($pin, 'Wahl', VoteType::Binary);
+        $this->service->createVote($pin, 'Wahl', VoteType::Binary, 7);
         $this->service->castBallot($pin, '1', 'a', 'hash');
         $this->service->castBallot($pin, '0', 'b', 'hash');
 
@@ -188,7 +192,7 @@ final class VotingServiceTest extends TestCase
     public function testGradeResultsAverageAndDistribution(): void
     {
         $pin = Pin::fromRequest('0123');
-        $this->service->createVote($pin, 'Wahl', VoteType::Grade);
+        $this->service->createVote($pin, 'Wahl', VoteType::Grade, 7);
         $this->service->castBallot($pin, '1', 'a', 'hash');
         $this->service->castBallot($pin, '2', 'b', 'hash');
         $this->service->castBallot($pin, '3', 'c', 'hash');

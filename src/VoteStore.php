@@ -27,6 +27,9 @@ final class VoteStore
 
     private const LOCK_FILE = '.lock';
 
+    /** PIN regeneration attempts before giving up; the four-digit space makes this unreachable in practice. */
+    private const MAX_CREATE_ATTEMPTS = 64;
+
     public function __construct(
         private readonly string $directory,
     ) {
@@ -86,38 +89,96 @@ final class VoteStore
     }
 
     /**
-     * Creates a new vote. Refuses to overwrite an existing PIN.
+     * Creates a new vote, recycling the PIN when it already belongs to a
+     * stale vote.
      *
-     * @throws InvalidInputException when the PIN is already taken
+     * The decision happens inside the storage lock: a collision with a vote
+     * whose file was modified within the retention window regenerates the PIN
+     * and re-checks, while a collision with an older vote atomically replaces
+     * the file — the stale Wahlgang is over, and its PIN is free again. The
+     * returned vote carries the PIN that was actually stored, which is the
+     * submitted one unless it was recycled.
+     *
+     * @param int $recycleAfterDays how long a PIN stays reserved after the
+     *        vote's last write (`WAHL_RETENTION_DAYS`)
+     *
+     * @throws \RuntimeException when no free PIN is found or the file cannot be written
      */
-    public function create(Vote $vote): void
+    public function create(Vote $vote, int $recycleAfterDays, ?int $now = null): Vote
     {
-        $path = $this->pathFor($vote->pin);
+        $this->withLock(function () use (&$vote, $recycleAfterDays, $now): void {
+            $cutoff = ($now ?? time()) - $recycleAfterDays * 86400;
 
-        $this->withLock(function () use ($vote, $path): void {
-            if (is_file($path)) {
-                throw new InvalidInputException('Dieser PIN ist bereits vergeben. Bitte die Seite neu laden.');
-            }
+            for ($attempt = 0; $attempt < self::MAX_CREATE_ATTEMPTS; $attempt++) {
+                $path = $this->pathFor($vote->pin);
 
-            $handle = @fopen($path, 'xb');
+                if (!is_file($path)) {
+                    $this->createFile($path, $vote);
 
-            // Any failure at this point is not a collision (that was checked
-            // above while holding the lock) but a storage problem.
-            if ($handle === false) {
-                throw new \RuntimeException('Wahldatei konnte nicht angelegt werden: ' . $path);
-            }
-
-            try {
-                chmod($path, self::FILE_MODE);
-
-                if (fwrite($handle, self::encode($vote->toArray())) === false) {
-                    @unlink($path);
-                    throw new \RuntimeException('Wahldatei konnte nicht geschrieben werden: ' . $path);
+                    return;
                 }
-            } finally {
-                fclose($handle);
+
+                $mtime = @filemtime($path);
+
+                // A live vote owns this PIN: pick a fresh one and re-check.
+                if ($mtime !== false && $mtime >= $cutoff) {
+                    $vote = new Vote(Pin::generate(), $vote->description, $vote->type, []);
+
+                    continue;
+                }
+
+                // The vote behind this PIN is older than the window: recycle it.
+                $this->replaceAtomically($path, $vote);
+
+                return;
             }
+
+            throw new \RuntimeException('Kein freier PIN gefunden.');
         });
+
+        return $vote;
+    }
+
+    /**
+     * Exclusive fresh create: refuses to replace an existing file, so the
+     * in-lock existence check stays the only collision oracle.
+     */
+    private function createFile(string $path, Vote $vote): void
+    {
+        $handle = @fopen($path, 'xb');
+
+        // Any failure at this point is not a collision (that was checked
+        // above while holding the lock) but a storage problem.
+        if ($handle === false) {
+            throw new \RuntimeException('Wahldatei konnte nicht angelegt werden: ' . $path);
+        }
+
+        try {
+            chmod($path, self::FILE_MODE);
+
+            if (fwrite($handle, self::encode($vote->toArray())) === false) {
+                @unlink($path);
+                throw new \RuntimeException('Wahldatei konnte nicht geschrieben werden: ' . $path);
+            }
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /**
+     * Writes the vote to a sibling temp file and renames it over the target,
+     * so readers never observe a half-written document.
+     */
+    private function replaceAtomically(string $path, Vote $vote): void
+    {
+        $tempPath = $path . '.tmp.' . bin2hex(random_bytes(4));
+
+        if (file_put_contents($tempPath, self::encode($vote->toArray())) === false) {
+            throw new \RuntimeException('Wahldatei konnte nicht geschrieben werden: ' . $tempPath);
+        }
+
+        chmod($tempPath, self::FILE_MODE);
+        rename($tempPath, $path);
     }
 
     /**
@@ -158,56 +219,10 @@ final class VoteStore
                 // Write to a sibling temp file and rename it into place so readers
                 // never observe a half-written document. The lock lives on the
                 // sidecar file, so replacing the data file is safe.
-                $tempPath = $path . '.tmp.' . bin2hex(random_bytes(4));
-
-                if (file_put_contents($tempPath, self::encode($updated->toArray())) === false) {
-                    throw new \RuntimeException('Wahldatei konnte nicht geschrieben werden: ' . $tempPath);
-                }
-
-                chmod($tempPath, self::FILE_MODE);
-                rename($tempPath, $path);
+                $this->replaceAtomically($path, $updated);
             } finally {
                 fclose($handle);
             }
-        });
-    }
-
-    /**
-     * Lists the votes that purgeOlderThan() would delete, without deleting them.
-     *
-     * @return list<string> PINs of the purgeable votes
-     */
-    public function listPurgeable(int $days, ?int $now = null): array
-    {
-        return $this->withLock(
-            fn (): array => array_map(
-                static fn (string $path): string => basename($path, '.json'),
-                $this->findPurgeable($days, $now),
-            ),
-            LOCK_SH,
-        );
-    }
-
-    /**
-     * Deletes votes older than the given number of days.
-     *
-     * A vote's age is the mtime of its file, which is updated with every
-     * ballot, so a vote is deleted once nobody has voted on it (and it has
-     * not been created) for that long.
-     *
-     * @return list<string> PINs of the deleted votes
-     */
-    public function purgeOlderThan(int $days, ?int $now = null): array
-    {
-        return $this->withLock(function () use ($days, $now): array {
-            $deleted = [];
-
-            foreach ($this->findPurgeable($days, $now) as $path) {
-                $deleted[] = basename($path, '.json');
-                unlink($path);
-            }
-
-            return $deleted;
         });
     }
 
@@ -221,7 +236,7 @@ final class VoteStore
      *
      * The lock is a `.lock` sidecar file that is never renamed or deleted, so
      * it serialises every writer and reader deterministically. It is a
-     * dotfile on purpose: the purge glob only matches `*.json`.
+     * dotfile so it can never be mistaken for a vote file.
      *
      * @template T
      * @param callable(): T $operation
@@ -250,33 +265,6 @@ final class VoteStore
             flock($handle, LOCK_UN);
             fclose($handle);
         }
-    }
-
-    /**
-     * @return list<string> paths of the purgeable vote files
-     */
-    private function findPurgeable(int $days, ?int $now): array
-    {
-        // A non-positive window would purge everything, including votes that
-        // were just created; refuse it instead.
-        if ($days < 1) {
-            return [];
-        }
-
-        $cutoff = ($now ?? time()) - $days * 86400;
-        $paths = [];
-
-        foreach (glob($this->directory . '/*.json') ?: [] as $path) {
-            $mtime = @filemtime($path);
-
-            if ($mtime === false || $mtime >= $cutoff) {
-                continue;
-            }
-
-            $paths[] = $path;
-        }
-
-        return $paths;
     }
 
     private function pathFor(Pin $pin): string

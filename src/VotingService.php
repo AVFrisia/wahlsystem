@@ -20,15 +20,21 @@ final class VotingService
     }
 
     /**
+     * Creates a new vote, recycling the PIN when a stale vote already owns it.
+     *
+     * @param int $recycleAfterDays how long a PIN stays reserved after the
+     *        vote's last write (`WAHL_RETENTION_DAYS`); see VoteStore::create()
+     *
+     * @return Vote the vote as stored, with the PIN that is now valid — the
+     *         submitted one unless a live vote owned it and a fresh one was drawn
+     *
      * @throws InvalidInputException when the description is missing or too long
      */
-    public function createVote(Pin $pin, mixed $rawDescription, VoteType $type): Vote
+    public function createVote(Pin $pin, mixed $rawDescription, VoteType $type, int $recycleAfterDays, ?int $now = null): Vote
     {
         $description = $this->cleanDescription($rawDescription);
-        $vote = new Vote($pin, $description, $type);
-        $this->store->create($vote);
 
-        return $vote;
+        return $this->store->create(new Vote($pin, $description, $type), $recycleAfterDays, $now);
     }
 
     /**
@@ -72,16 +78,6 @@ final class VotingService
     public function hasVoted(Pin $pin, string $sessionId): bool
     {
         return $this->store->load($pin)->hasBallotFrom($this->hasher->hash($sessionId));
-    }
-
-    /**
-     * Deletes votes whose last ballot is older than the retention period.
-     *
-     * @return list<string>
-     */
-    public function purgeExpired(int $retentionDays, ?int $now = null): array
-    {
-        return $this->store->purgeOlderThan($retentionDays, $now);
     }
 
     /**
