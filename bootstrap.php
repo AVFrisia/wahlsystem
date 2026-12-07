@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Application;
 use App\Config;
 use App\Http\Response;
+use App\Version;
 use App\View\TemplateRenderer;
 
 require_once __DIR__ . '/vendor/autoload.php';
@@ -38,6 +39,11 @@ session_set_cookie_params([
 ]);
 session_start();
 
-$templates = TemplateRenderer::create($config->templateDir, $config->twigCacheDir, $config->debug);
+$templates = TemplateRenderer::create(
+    $config->templateDir,
+    $config->twigCacheDir,
+    $config->debug,
+    Version::resolve(__DIR__),
+);
 
 $app = new Application($config, $templates);

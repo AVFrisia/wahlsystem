@@ -64,6 +64,11 @@ jobs:
       # server, never through this workflow.
       - name: Deploy application
         run: |
+          # Stamp the deployed commit into the footer (App\Version reads this
+          # file at runtime; the server tree has no .git, it is excluded
+          # below).
+          git log -1 --date=format:'%d.%m.%Y' --format='%cd (%h)' > version
+
           rsync -avz --delete \
             --exclude='.git/' --exclude='.github/' --exclude='.dockerignore' \
             --exclude='.gitignore' --exclude='AGENTS.md' --exclude='README.md' \

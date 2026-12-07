@@ -21,8 +21,12 @@ final class TemplateRenderer
     ) {
     }
 
-    public static function create(string $templateDir, string $cacheDir, bool $debug): self
-    {
+    public static function create(
+        string $templateDir,
+        string $cacheDir,
+        bool $debug,
+        string $version,
+    ): self {
         $options = ['cache' => $cacheDir];
 
         if ($debug) {
@@ -31,7 +35,13 @@ final class TemplateRenderer
             $options['auto_reload'] = true;
         }
 
-        return new self(new Environment(new FilesystemLoader($templateDir), $options));
+        $twig = new Environment(new FilesystemLoader($templateDir), $options);
+
+        // Site-wide stamp for the footer; every page gets it, error pages
+        // included, without each controller passing it along.
+        $twig->addGlobal('version', $version);
+
+        return new self($twig);
     }
 
     /**
