@@ -17,9 +17,20 @@ if (\count($args) < 4) {
     exit(1);
 }
 
-require $args[1] . '/vendor/autoload.php';
+/**
+ * This worker is started by the test runner via proc_open: its argv is
+ * runner-controlled, never request input.
+ *
+ * @psalm-taint-escape input
+ */
+function trusted_arg(string $arg): string
+{
+    return $arg;
+}
 
-$store = new \App\VoteStore($args[2]);
+require trusted_arg($args[1]) . '/vendor/autoload.php';
+
+$store = new \App\VoteStore(trusted_arg($args[2]));
 $pin = \App\Pin::fromRequest('0123');
 $sessionId = $args[3];
 

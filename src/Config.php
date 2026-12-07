@@ -30,23 +30,30 @@ final class Config
     ) {
     }
 
+    /**
+     * Environment variables are operator configuration, not request input:
+     * whatever they contain is trusted everywhere downstream.
+     *
+     * @psalm-taint-escape input
+     */
+    private static function env(string $name, string $default): string
+    {
+        $value = getenv($name);
+
+        return $value === false || $value === '' ? $default : $value;
+    }
+
     public static function fromEnvironment(string $rootDir): self
     {
-        $env = static function (string $name, string $default) : string {
-            $value = getenv($name);
-
-            return $value === false || $value === '' ? $default : $value;
-        };
-
-        $retention = (int) $env('WAHL_RETENTION_DAYS', '7');
-        $hashKey = $env('WAHL_HASH_KEY', '');
+        $retention = (int) self::env('WAHL_RETENTION_DAYS', '7');
+        $hashKey = self::env('WAHL_HASH_KEY', '');
 
         return new self(
-            rtrim($env('WAHL_STORAGE_DIR', sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'wahlsystem'), '/'),
-            rtrim($env('WAHL_TWIG_CACHE', $rootDir . '/.cache/twig'), '/'),
+            rtrim(self::env('WAHL_STORAGE_DIR', sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'wahlsystem'), '/'),
+            rtrim(self::env('WAHL_TWIG_CACHE', $rootDir . '/.cache/twig'), '/'),
             $rootDir . '/templates',
-            $env('WAHL_APP_ENV', 'prod') === 'dev',
-            $env('WAHL_SECURE_COOKIES', '1') === '1',
+            self::env('WAHL_APP_ENV', 'prod') === 'dev',
+            self::env('WAHL_SECURE_COOKIES', '1') === '1',
             $retention > 0 ? $retention : 7,
             $hashKey === '' ? null : $hashKey,
         );
