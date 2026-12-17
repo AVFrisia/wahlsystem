@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## Overview
-Anonymous, database-less voting system: plain PHP 8.1+ with Twig 3 and UIkit, Composer, no framework and no database. Votes are JSON files on disk. UI text is German; keep it that way.
+Anonymous, database-less voting system: plain PHP 8.1+ with Twig 3 and UIkit, Composer, no framework and no database. Votes are JSON files on disk. UI text and user-facing documentation should be in German; keep them that way.
 
 ## Layout
 - `bootstrap.php` – front controller shared by every entry point: autoload, error display off, security headers, session cookie params, `session_start()`, builds `App\Application`.
@@ -38,3 +38,4 @@ CI (`.github/workflows/php.yml`) runs `composer validate --strict`, install, Psa
 - Redirects are **303** (`Response::redirect`), not 302 — assert 303 in curl-based tests.
 - `.cache/`, `vendor/` and `var/` are gitignored; the Docker image sets `WAHL_STORAGE_DIR=/var/lib/wahlsystem` as a volume.
 - **PHP version**: `require.php` is `>=8.1` (the runtime floor), but `composer.json` sets `config.platform.php` to the newest PHP and CI runs on the latest version. Dev dependencies (Psalm → symfony/console) need a recent PHP; after changing the pin, run `composer update --lock` so `composer install` keeps working on the CI image. Never run `composer update` with a platform older than CI, or the lock gets packages CI cannot install.
+- Commit messages and code should be in English.

@@ -6,9 +6,9 @@ Anonymes, datenbankloses Stimmabgabesystem
 
 ## Installation
 
-Erfordert einen Server mit PHP 8.1 oder neuer (empfohlen: die jeweils aktuelle PHP-Version). Für ein Paket genügt es, alle Dateien in den Wurzelordner zu legen; `vendor/` wird dabei wie üblich mit `composer install --no-dev` erzeugt.
+Erfordert PHP 8.1 oder neuer. Für ein Paket genügen alle Dateien im Wurzelordner; `vendor/` wird mit `composer install --no-dev` erzeugt.
 
-Alternativ gibt es ein Container-Image:
+Alternativ als Container:
 
 ```sh
 podman build -t wahlsystem .
@@ -19,64 +19,37 @@ podman run -d -p 8080:80 -v wahl-daten:/var/lib/wahlsystem wahlsystem
 
 Alle Einstellungen kommen aus Umgebungsvariablen:
 
-| Variable              | Standard                   | Bedeutung                                              |
-|-----------------------|----------------------------|--------------------------------------------------------|
-| `WAHL_STORAGE_DIR`    | `<tmp>/wahlsystem`         | Ablage der Wahlen (`<pin>.json`)                       |
-| `WAHL_TWIG_CACHE`     | `<projekt>/.cache/twig`    | Kompilierte Twig-Templates                             |
-| `WAHL_APP_ENV`        | `prod`                     | `dev` aktiviert Twig-Debug und `strict_variables`      |
-| `WAHL_SECURE_COOKIES` | `1`                        | `0` nur bei Testbetrieb über unverschlüsseltes HTTP    |
-| `WAHL_RETENTION_DAYS` | `7`                        | Frist, nach der ein PIN wieder vergeben wird (siehe Recyceln) |
-| `WAHL_HASH_KEY`       | automatisch erzeugt        | Schlüssel zur Pseudonymisierung von IP und Session-ID (mindestens 32 Zeichen) |
+| Variable | Standard | Bedeutung |
+|----------|----------|-----------|
+| `WAHL_STORAGE_DIR` | `<tmp>/wahlsystem` | Ablage der Wahlen (`<pin>.json`) |
+| `WAHL_TWIG_CACHE` | `<projekt>/.cache/twig` | Kompilierte Twig-Templates |
+| `WAHL_APP_ENV` | `prod` | `dev` aktiviert Twig-Debug |
+| `WAHL_SECURE_COOKIES` | `1` | `0` nur bei Testbetrieb über HTTP |
+| `WAHL_RETENTION_DAYS` | `7` | Frist, nach der ein PIN wiedervergeben wird |
+| `WAHL_HASH_KEY` | automatisch erzeugt | Schlüssel zur Pseudonymisierung von IP und Session-ID |
 
-Verzeichnis für `WAHL_STORAGE_DIR` und `WAHL_TWIG_CACHE` müssen für den Webserver beschreibbar sein.
-
-Wird `WAHL_HASH_KEY` nicht gesetzt, erzeugt die Anwendung einmalig eine zufällige Schlüsseldatei `<WAHL_STORAGE_DIR>/.hash-key` (Modus `0600`). Diese Datei sollte gesichert werden, aber nie ins Repository gelangen; wird sie gelöscht, ändern sich alle Hashes, und bereits abgegebene Stimmen lassen sich keiner Session mehr zuordnen.
+Das Speicherverzeichnis und der Twig-Cache müssen für den Webserver beschreibbar sein. Wird `WAHL_HASH_KEY` nicht gesetzt, erzeugt die Anwendung einmalig eine zufällige Schlüsseldatei `.hash-key` im Speicherverzeichnis. Diese sollte gesichert, aber nie ins Repository gelangen.
 
 ## Recyceln alter Wahlgänge
 
-Ein PIN bleibt `WAHL_RETENTION_DAYS` (Standard: 7) Tage nach der letzten Nutzung reserviert. Anschließend kann ein neuer Wahlgang denselben PIN übernehmen: Kollidiert das Anlegen mit einem Wahlgang innerhalb der Frist, erhält der Ersteller automatisch einen anderen PIN; ist der alte Wahlgang älter, wird seine Datei beim Anlegen überschrieben.
+Ein PIN bleibt `WAHL_RETENTION_DAYS` Tage nach der letzten Nutzung reserviert. Innerhalb der Frist wird kein PIN doppelt vergeben; nach Ablauf kann ein neuer Wahlgang einen alten PIN übernehmen und überschreibt dessen Datei.
 
 ## Deployment
 
-Beim Push auf `main` läuft zunächst die CI (`.github/workflows/php.yml`); ist sie grün, überträgt `.github/workflows/deploy.yml` die Anwendung per `rsync` über SSH auf den Webserver und prüft sie anschließend mit einem kompletten Wahlgang (`tests/deploy-smoke.sh`: Anlegen, Abstimmen, Ergebnis). Die Wahldatei des Testdurchlaufs wird danach über SSH wieder gelöscht.
-
-Benötigt werden das GitHub-Secret `DEPLOY_SSH_KEY` (privater Schlüssel eines eigenen Deploy-Zugangs) sowie `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PORT`, `DEPLOY_PATH` und `DEPLOY_URL` in der Workflow-Datei. Auf dem Server selbst ist nichts vorzubereiten: PHP 8.1 oder neuer und HTTPS genügen. Bestehende `.htaccess`-Dateien und `.well-known/acme-challenge/` bleiben vom Deployment unangetastet.
-
-Stimmen landen im systemweiten Temp-Verzeichnis (`<tmp>/wahlsystem`), also außerhalb des synchronisierten Verzeichnisses – Deployments löschen sie nicht. Leert der Hoster das Temp-Verzeichnis jedoch, gehen laufende Wahlgänge verloren und `.hash-key` wird neu erzeugt; doppelte Stimmabgaben wären danach nicht mehr erkennbar. In dem Fall dauerhaft `WAHL_STORAGE_DIR` setzen (z. B. per `SetEnv` in der Apache-Konfiguration).
+Beim Push auf `main` läuft die CI; ist sie grün, überträgt `.github/workflows/deploy.yml` die Anwendung per `rsync` auf den Webserver und prüft sie mit einem kompletten Wahlgang (`tests/deploy-smoke.sh`). Benötigt werden die GitHub-Secrets `DEPLOY_SSH_KEY`, `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PORT`, `DEPLOY_PATH` und `DEPLOY_URL`. Auf dem Server genügen PHP 8.1+ und HTTPS.
 
 ## Entwicklung
 
 ```sh
-composer install          # inkl. Entwicklungsabhängigkeiten (PHPUnit, Psalm)
-composer check            # statische Analyse + Unit-Tests
-./tests/e2e.sh            # End-to-End-Test gegen den eingebauten PHP-Server
-WAHL_SECURE_COOKIES=0 php -S localhost:8000 -t . tests/e2e-router.php   # lokal ausprobieren
+composer install
+composer check
+./tests/e2e.sh
+WAHL_SECURE_COOKIES=0 php -S localhost:8000 -t . tests/e2e-router.php
 ```
 
-## Sicherheit
-
-### HTTPS
-
-Es ist imperativ, dass HTTPS benutzt wird, damit Wahldaten sowie PINs nur zwischen Wähler und Server sichtbar sind. Session-Cookies werden mit `HttpOnly`, `SameSite=Lax` und – sobald `WAHL_SECURE_COOKIES=1` (Standard) gesetzt ist – mit `Secure` gesetzt; `Strict-Transport-Security` wird gesendet, sobald die Anfrage über HTTPS kommt oder `WAHL_SECURE_COOKIES=1` gesetzt ist (nützlich vor einem TLS-terminierenden Proxy). Alle Seiten senden `Cache-Control: no-store`, damit Wahldaten in keinem Zwischenspeicher landen.
-
-### Härtung
-
-PINs werden auf genau vier Ziffern geprüft, Formulare sind mit einem CSRF-Token geschützt, Ballots werden typabhängig validiert (Note 1–5, Ja/Nein/Enthaltung, Text bis 500 Zeichen) und Lese-/Schreibzugriffe erfolgen unter `flock()` mit atomarem `rename()`.
-
-### Speicherung der Wahldateien
-
-Wahldateien werden im konfigurierten Speicherverzeichnis gespeichert. Unter Unixoiden Systemen wird die Datei auch mit `0600`-Berechtigungen versehen um vor Zugriff Anderer zu schützen. Neben den Wahldateien liegen dort zwei Punktdateien: `.hash-key` (der Pseudonymisierungsschlüssel) und `.lock` (die Schreibsperre). Beide werden vom Aufräumen nicht berührt und dürfen nicht gelöscht werden; ohne `.hash-key` lassen sich bereits abgegebene Stimmen keiner Session mehr zuordnen.
-
-### Anonymisierung personenbezogener Daten
-
-In die Wahldateien gelangen keine personenbezogenen Daten im Klartext:
-
-- Die **IP-Adresse** wird nicht gespeichert.
-- Die **Session-ID**, die eine Wählerin über mehrere Stimmabgaben hinweg identifizieren könnte, wird nicht gespeichert.
-
-Beide Werte werden vor dem Schreiben mit einem server-seitigen Schlüssel pseudonymisiert (HMAC-SHA256, auf 128 Bit gekürzt). Ein einfacher `sha1()` reicht dafür nicht aus, da sich IPv4-Adressen in Sekunden zurückrechnen lassen. Ohne den Schlüssel (`WAHL_HASH_KEY` bzw. `.hash-key`) sind die gespeicherten Werte nicht mehr zuzuordnen.
-
 ## Format
+
+Wahldateien haben das Format `<pin>.json`:
 
 ```json
 {
@@ -89,23 +62,9 @@ Beide Werte werden vor dem Schreiben mit einem server-seitigen Schlüssel pseudo
             "ip": "6457baf47c287571ef107d7a338a0b53",
             "session-id": "26b1521e5d6aad6c272802b5389f88c4",
             "contents": 2
-        },
-        {
-            "time": 1618270123,
-            "ip": "8d1c9f0ea2b34c75d6e0f1a2b3c4d5e6",
-            "session-id": "b4f0d2c8a1e34f67b90c1d2e3f4a5b6c",
-            "contents": 1
         }
     ]
 }
 ```
 
-*Beispiel: 2 eingegangene Stimmen zur Entlastung des Fuxmajors*
-
-`ip` und `session-id` enthalten pseudonymisierte Werte (siehe oben), keine Klardaten.
-
-Das Format bleibt gegenüber früheren Versionen lesbar, bestehende Wahldateien funktionieren weiter. `contents` ist je nach `type` eine Zahl (Note), `true`/`false`/`null` (Dafür/Dagegen/Enthaltung) oder ein Text.
-
-### Hinweis zu älteren Wahldateien
-
-Wahldateien aus Versionen vor dieser Umstellung enthalten in `session-id` die **Klartext-Session-ID** (und in `ip` einen ungesalzenen SHA-1 der Adresse, der sich zurückrechnen lässt). Diese Dateien werden nicht automatisch migriert, da sich die Klartext-Session-ID nicht rekonstruieren lässt. Es gibt auch keine automatische Löschung mehr: Spätestens wenn ihr PIN nach Ablauf der Aufbewahrungsfrist wiederverwendet wird, überschreibt ein neuer Wahlgang die Datei; nicht wiederverwendete Dateien bleiben bestehen und sollten bei Bedarf von Hand entfernt werden. Bis dahin sollte das Speicherverzeichnis entsprechend geschützt sein.
+`ip` und `session-id` enthalten pseudonymisierte Werte. `contents` ist je nach `type` eine Zahl (Note), `true`/`false`/`null` (Dafür/Dagegen/Enthaltung) oder ein Text (bis 500 Zeichen). Bestehende Wahldateien funktionieren weiterhin.
