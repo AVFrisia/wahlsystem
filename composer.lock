@@ -327,16 +327,16 @@
         },
         {
             "name": "uikit/uikit",
-            "version": "v3.25.31",
+            "version": "v3.25.33",
             "source": {
                 "type": "git",
                 "url": "https://github.com/uikit/uikit.git",
-                "reference": "ce76d4e2d24ef9256b2e4d85209c08f1edbd866c"
+                "reference": "97eefaa716b49fed77dfd1a1cddf6062ef90d0b3"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/uikit/uikit/zipball/ce76d4e2d24ef9256b2e4d85209c08f1edbd866c",
-                "reference": "ce76d4e2d24ef9256b2e4d85209c08f1edbd866c",
+                "url": "https://api.github.com/repos/uikit/uikit/zipball/97eefaa716b49fed77dfd1a1cddf6062ef90d0b3",
+                "reference": "97eefaa716b49fed77dfd1a1cddf6062ef90d0b3",
                 "shasum": ""
             },
             "type": "library",
@@ -353,7 +353,7 @@
             "homepage": "https://getuikit.com/",
             "support": {
                 "issues": "https://github.com/uikit/uikit/issues",
-                "source": "https://github.com/uikit/uikit/tree/v3.25.31"
+                "source": "https://github.com/uikit/uikit/tree/v3.25.33"
             },
             "funding": [
                 {
@@ -361,7 +361,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-10T09:18:46+00:00"
+            "time": "2026-12-10T11:53:51+00:00"
         }
     ],
     "packages-dev": [
