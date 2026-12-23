@@ -112,6 +112,11 @@ final class Hasher
             throw new InvalidInputException('Leere Angabe kann nicht anonymisiert werden.');
         }
 
+        // Psalm's TaintedHardcodedSecret rule (psalm.dev/398) traces any key
+        // written in the code — our test fixtures construct Hasher with literal
+        // keys — into this sink. The production key never comes from the code:
+        // it is configured via WAHL_HASH_KEY or generated into .hash-key.
+        /** @psalm-suppress TaintedHardcodedSecret */
         return substr(hash_hmac('sha256', $value, $this->key), 0, self::HASH_BYTES * 2);
     }
 }
