@@ -4673,16 +4673,16 @@
         },
         {
             "name": "spatie/array-to-xml",
-            "version": "3.4.10",
+            "version": "3.4.11",
             "source": {
                 "type": "git",
                 "url": "https://github.com/spatie/array-to-xml.git",
-                "reference": "7c65e288dca42a37ee70a3a8e35fd6fa7da98a94"
+                "reference": "8a7a958e2789d2c283879a4d49da4b479a7f82a6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/spatie/array-to-xml/zipball/7c65e288dca42a37ee70a3a8e35fd6fa7da98a94",
-                "reference": "7c65e288dca42a37ee70a3a8e35fd6fa7da98a94",
+                "url": "https://api.github.com/repos/spatie/array-to-xml/zipball/8a7a958e2789d2c283879a4d49da4b479a7f82a6",
+                "reference": "8a7a958e2789d2c283879a4d49da4b479a7f82a6",
                 "shasum": ""
             },
             "require": {
@@ -4725,7 +4725,7 @@
                 "xml"
             ],
             "support": {
-                "source": "https://github.com/spatie/array-to-xml/tree/3.4.10"
+                "source": "https://github.com/spatie/array-to-xml/tree/3.4.11"
             },
             "funding": [
                 {
@@ -4737,7 +4737,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-17T09:39:01+00:00"
+            "time": "2026-12-23T10:10:31+00:00"
         },
         {
             "name": "staabm/side-effects-detector",
@@ -5547,16 +5547,16 @@
         },
         {
             "name": "vimeo/psalm",
-            "version": "7.45.2",
+            "version": "7.47.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/vimeo/psalm.git",
-                "reference": "50371b8af98feded6fade1a1be5d6f9e7f89db8c"
+                "reference": "653bc555899e52ff7a4a390966031f03bc60b5ae"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/vimeo/psalm/zipball/50371b8af98feded6fade1a1be5d6f9e7f89db8c",
-                "reference": "50371b8af98feded6fade1a1be5d6f9e7f89db8c",
+                "url": "https://api.github.com/repos/vimeo/psalm/zipball/653bc555899e52ff7a4a390966031f03bc60b5ae",
+                "reference": "653bc555899e52ff7a4a390966031f03bc60b5ae",
                 "shasum": ""
             },
             "require": {
@@ -5679,7 +5679,7 @@
                 "issues": "https://github.com/vimeo/psalm/issues",
                 "source": "https://github.com/vimeo/psalm"
             },
-            "time": "2026-12-20T00:47:42+00:00"
+            "time": "2026-12-22T09:17:39+00:00"
         },
         {
             "name": "webmozart/assert",
